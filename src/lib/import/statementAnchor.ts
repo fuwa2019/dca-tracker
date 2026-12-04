@@ -4,8 +4,8 @@ import {
   STATEMENT_OPENING_CASH_CONTEXT_KEY,
   STATEMENT_OPENING_ROW_CONTEXT_KEY,
   STATEMENT_PERIOD_START_CONTEXT_KEY,
-  buildReconciliation,
   makeImportKey,
+  reconcileWithExtraRows,
 } from './common.ts';
 import type {
   AccountLedgerEntry,
@@ -67,12 +67,13 @@ function withExtraRows(preview: ImportPreview, extraRows: ImportPreviewRow[], ex
   const statusCounts = { ...preview.status_counts };
   for (const row of extraRows) statusCounts[row.status] += 1;
   const errors = [...preview.errors, ...extraErrors];
+  const reconciled = reconcileWithExtraRows(preview, extraRows, { trades: preview.trades, cash_events: cashEvents });
   return {
     ...preview,
     rows,
     cash_events: cashEvents,
-    reconciliation: buildReconciliation({ trades: preview.trades, cash_events: cashEvents }),
-    warnings: [...preview.warnings, ...extraWarnings],
+    reconciliation: reconciled.reconciliation,
+    warnings: [...reconciled.warnings, ...extraWarnings],
     errors,
     can_commit: errors.length === 0 && (statusCounts.import + statusCounts.duplicate) > 0,
     status_counts: statusCounts,
@@ -202,7 +203,16 @@ export function accountLedgerEntries(
   const entries: AccountLedgerEntry[] = [];
   for (const trade of ledger.trades) {
     const row = transactionById.get(trade.id);
-    if (belongs(trade.account, row)) entries.push({ date: trade.date, usd_amount: trade.cashUsd, kind: 'trade', import_key: keyOf(row) });
+    if (belongs(trade.account, row)) {
+      entries.push({
+        date: trade.date,
+        usd_amount: trade.cashUsd,
+        kind: 'trade',
+        import_key: keyOf(row),
+        ticker: trade.ticker,
+        shares: trade.side === 'buy' ? trade.shares : -trade.shares,
+      });
+    }
   }
   for (const event of ledger.cash) {
     if (event.role === 'excluded' || event.inferred) continue;

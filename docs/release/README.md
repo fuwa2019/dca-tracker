@@ -49,7 +49,8 @@ itself.
    `test:share-privacy`, `typecheck`, `build`.
 4. `npm run test:release-budget` against the `dist/` that step 3 produced.
 5. Scoped checks for whatever the change actually touched (`test:ui`,
-   `test:portfolio-import`, `test:csv-import`, `test:migration-numbering`,
+   `test:portfolio-import`, `test:ibkr-ytd`, `test:csv-import`,
+   `test:migration-numbering`,
    `test:migration-overloads`,
    `test:etf-holdings`, `test:symbols`, `test:nyse-calendar-sync`).
 6. If the change is user visible: the Lighthouse probe and the cross-browser

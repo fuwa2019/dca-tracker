@@ -1,7 +1,11 @@
 import Papa from 'papaparse';
 import type {
+  AccountAfterImport,
+  AccountLedgerEntry,
   AuditOptions,
+  ImportDetection,
   ImportPreview,
+  ImportPreviewRow,
   ImportRowStatus,
   LedgerCashEvent,
   ImportReconciliation,
@@ -270,13 +274,8 @@ export function buildImportPreview(
   const inFileDuplicateWarnings = rows
     .filter((row) => row.item && row.item.duplicate_ordinal > 1)
     .map((row) => `第 ${row.source_index} 行与前面某行完全相同，按第 ${row.item!.duplicate_ordinal} 笔重复成交保留。`);
-  const reconciliation = buildReconciliation(normalized);
-  // A partial-period statement starts from its opening cash, not zero.
-  const openingCash = Number(parsed.detection.context?.[STATEMENT_OPENING_CASH_CONTEXT_KEY] ?? 0) || 0;
-  const endingCash = decimalAdd(openingCash.toFixed(10), reconciliation.ending_cash_usd, 10);
-  const reconciliationWarnings = Number(endingCash) < -0.00000001
-    ? [`按当前保留行计算的期末现金为 ${endingCash} USD，请检查遗漏的入金、提款或被忽略的现金事件。`]
-    : [];
+  const reconciliation = buildPreviewReconciliation(normalized, rows, options);
+  const reconciliationWarnings = reconciliationWarningsFor(reconciliation, parsed.detection);
   return {
     source: parsed.detection.source,
     format: parsed.detection.format,
@@ -290,6 +289,139 @@ export function buildImportPreview(
     errors,
     can_commit: errors.length === 0 && (statusCounts.import + statusCounts.duplicate) > 0,
     status_counts: statusCounts,
+  };
+}
+
+const NEGATIVE_TOLERANCE = 0.00000001;
+
+function signedShares(trade: LedgerTrade): string {
+  return trade.side === 'buy' ? trade.shares : `-${trade.shares}`;
+}
+
+function firstLedgerDate(ledger: NormalizedLedger): string | undefined {
+  let first: string | undefined;
+  for (const item of [...ledger.trades, ...ledger.cash_events]) {
+    if (!first || item.effective_date < first) first = item.effective_date;
+  }
+  return first;
+}
+
+/** The account's current cash and shares, from its ledger rows. */
+function accountFromLedger(ledger: readonly AccountLedgerEntry[]): AccountAfterImport {
+  let cash = '0';
+  const shares = new Map<string, string>();
+  for (const entry of ledger) {
+    cash = decimalAdd(cash, entry.usd_amount.toFixed(10), 10);
+    if (entry.ticker && entry.shares !== undefined) {
+      shares.set(entry.ticker, decimalAdd(shares.get(entry.ticker) ?? '0', entry.shares.toFixed(10), 10));
+    }
+  }
+  return { ending_cash_usd: cash, ending_shares: Object.fromEntries(shares) };
+}
+
+/**
+ * Adds the rows an append would write (status 'import') to an account
+ * state. 'duplicate' rows are already in the account ledger and are not
+ * counted again. Tickers left with no shares are dropped.
+ */
+function addNewRows(base: AccountAfterImport, rows: readonly ImportPreviewRow[]): AccountAfterImport {
+  let cash = base.ending_cash_usd;
+  const shares = new Map(Object.entries(base.ending_shares));
+  for (const row of rows) {
+    if (row.status !== 'import' || !row.item) continue;
+    cash = decimalAdd(cash, row.item.usd_amount, 10);
+    if ('side' in row.item) {
+      shares.set(row.item.ticker, decimalAdd(shares.get(row.item.ticker) ?? '0', signedShares(row.item), 10));
+    }
+  }
+  return {
+    ending_cash_usd: fixedDecimal(cash, 10),
+    ending_shares: Object.fromEntries(
+      [...shares.entries()]
+        .map(([ticker, value]) => [ticker, fixedDecimal(value, 10)] as const)
+        .filter(([, value]) => Math.abs(Number(value)) >= NEGATIVE_TOLERANCE)
+        .sort(([left], [right]) => left.localeCompare(right)),
+    ),
+  };
+}
+
+/**
+ * The file's own totals, plus — for an append audited against the account's
+ * ledger — the account as it stands after the import: every ledger row plus
+ * the preview's new rows. Replacements and audits without a ledger stay
+ * file-only.
+ */
+export function buildPreviewReconciliation(
+  normalized: NormalizedLedger,
+  rows: readonly ImportPreviewRow[],
+  options: AuditOptions = {},
+): ImportReconciliation {
+  const reconciliation = { ...buildReconciliation(normalized), first_date: firstLedgerDate(normalized) };
+  if ((options.mode ?? 'append') !== 'append' || !options.account_ledger) return reconciliation;
+  return {
+    ...reconciliation,
+    basis: 'account_after_import',
+    account_after_import: addNewRows(accountFromLedger(options.account_ledger), rows),
+  };
+}
+
+function trimDecimal(value: string): string {
+  return value.includes('.') ? value.replace(/\.?0+$/, '') : value;
+}
+
+/**
+ * Negative cash or shares on the reconciliation's basis. Never blocks: a
+ * file that starts mid-history is only a problem when the earlier rows are
+ * missing from the account too.
+ */
+export function reconciliationWarningsFor(reconciliation: ImportReconciliation, detection: ImportDetection): string[] {
+  const account = reconciliation.basis === 'account_after_import' ? reconciliation.account_after_import : undefined;
+  // A partial-period statement starts from its opening cash, not zero; the
+  // account ledger already carries the cash before the period.
+  const openingCash = Number(detection.context?.[STATEMENT_OPENING_CASH_CONTEXT_KEY] ?? 0) || 0;
+  const endingCash = account
+    ? account.ending_cash_usd
+    : decimalAdd(openingCash.toFixed(10), reconciliation.ending_cash_usd, 10);
+  const warnings: string[] = [];
+  if (Number(endingCash) < -NEGATIVE_TOLERANCE) {
+    warnings.push(account
+      ? `导入后账户期末现金为 ${endingCash} USD（账本已有记录加本次新增行），请检查遗漏的入金、提款或被忽略的现金事件。`
+      : `按当前保留行计算的期末现金为 ${endingCash} USD，请检查遗漏的入金、提款或被忽略的现金事件。`);
+  }
+  const negative = Object.entries(account ? account.ending_shares : reconciliation.ending_shares)
+    .filter(([, shares]) => Number(shares) < -NEGATIVE_TOLERANCE);
+  if (negative.length > 0) {
+    const list = negative.map(([ticker, shares]) => `${ticker} ${trimDecimal(shares)} 股`).join('、');
+    const start = reconciliation.first_date ?? '文件首行';
+    warnings.push(account
+      ? `导入后账户期末持股为负：${list}。文件从 ${start} 开始，账本里更早的持仓或交易记录似乎缺失，建议先导入更早的导出文件。`
+      : `按文件内记录计算的期末持股为负：${list}。文件从 ${start} 开始，更早的持仓或交易记录似乎缺失，建议先导入更早的导出文件（或改为对照账户账本做「新增导入」）。`);
+  }
+  return warnings;
+}
+
+/**
+ * Recomputes a preview's reconciliation and its warnings after derived rows
+ * (the statement anchor's) joined it, keeping the account-after-import
+ * figures on the same basis as `buildImportPreview`.
+ */
+export function reconcileWithExtraRows(
+  preview: ImportPreview,
+  extraRows: readonly ImportPreviewRow[],
+  fileLedger: NormalizedLedger,
+): Pick<ImportPreview, 'reconciliation' | 'warnings'> {
+  const previous = preview.reconciliation;
+  const base = { ...buildReconciliation(fileLedger), first_date: previous.first_date };
+  const reconciliation: ImportReconciliation = previous.account_after_import
+    ? { ...base, basis: 'account_after_import', account_after_import: addNewRows(previous.account_after_import, extraRows) }
+    : base;
+  const stale = new Set(reconciliationWarningsFor(previous, preview.detection));
+  return {
+    reconciliation,
+    warnings: [
+      ...preview.warnings.filter((warning) => !stale.has(warning)),
+      ...reconciliationWarningsFor(reconciliation, preview.detection),
+    ],
   };
 }
 
@@ -308,10 +440,9 @@ export function buildReconciliation(ledger: NormalizedLedger): ImportReconciliat
 
   for (const trade of ledger.trades) {
     endingCash = decimalAdd(endingCash, trade.usd_amount, 10);
-    const signedShares = trade.side === 'buy' ? trade.shares : `-${trade.shares}`;
     endingShares.set(
       trade.ticker,
-      decimalAdd(endingShares.get(trade.ticker) ?? '0', signedShares, 10),
+      decimalAdd(endingShares.get(trade.ticker) ?? '0', signedShares(trade), 10),
     );
   }
   for (const event of ledger.cash_events) {
@@ -327,6 +458,7 @@ export function buildReconciliation(ledger: NormalizedLedger): ImportReconciliat
   }
 
   return {
+    basis: 'file',
     ending_shares: Object.fromEntries(
       [...endingShares.entries()]
         .sort(([left], [right]) => left.localeCompare(right))

@@ -129,7 +129,26 @@ export interface NormalizedLedger {
   cash_events: LedgerCashEvent[];
 }
 
+/** The broker account as it stands once an append is committed. */
+export interface AccountAfterImport {
+  /** Account ledger cash plus this import's new rows. */
+  ending_cash_usd: string;
+  /** Account ledger shares plus this import's new trades, by ticker. */
+  ending_shares: Record<string, string>;
+}
+
 export interface ImportReconciliation {
+  /**
+   * What the ending figures the review step leads with describe:
+   * 'account_after_import' when an append was audited against the account's
+   * ledger (see `account_after_import`), 'file' when only the file's rows
+   * are known. The other fields always describe the file alone.
+   */
+  basis: 'file' | 'account_after_import';
+  /** Present exactly when `basis` is 'account_after_import'. */
+  account_after_import?: AccountAfterImport;
+  /** Earliest dated row in the file, if any. */
+  first_date?: string;
   ending_shares: Record<string, string>;
   cash_by_kind: Partial<Record<LedgerCashEventType, string>>;
   ending_cash_usd: string;
@@ -179,6 +198,10 @@ export interface AccountLedgerEntry {
   kind: string;
   /** Set on rows imported from this source; null on manual rows. */
   import_key: string | null;
+  /** Trades only: the traded ticker. */
+  ticker?: string;
+  /** Trades only: signed share change, positive for a buy, negative for a sell. */
+  shares?: number;
 }
 
 export interface AuditOptions {

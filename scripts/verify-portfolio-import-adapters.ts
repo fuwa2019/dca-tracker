@@ -437,4 +437,102 @@ const rebuilt = rebuildPreviewAfterRowFix(ibkrImportAdapter, badRowPreview, badR
 assert.ok(rebuilt);
 assert.equal(rebuilt!.rows.filter((row) => row.action === STATEMENT_ANCHOR_ACTION).length, 2);
 
+// The anchor's rows join the account-after-import figures, so an anchored
+// append (or a no-op re-import) ends on the statement's ending cash.
+assert.equal(yearPreview.reconciliation.basis, 'account_after_import');
+assert.equal(yearPreview.reconciliation.account_after_import?.ending_cash_usd, '99.7000000000');
+assert.equal(weekPreview.reconciliation.account_after_import?.ending_cash_usd, '49.5500000000', 'anchored append: account cash equals the statement ending cash');
+assert.equal(weekAgain.reconciliation.account_after_import?.ending_cash_usd, '49.5500000000', 'ledger already at the statement: duplicates are not counted twice');
+assert.equal(weekPreview.reconciliation.first_date, '2026-09-12', 'the anchor calibration row does not move the file start');
+assert.equal(replacePreview.reconciliation.basis, 'file');
+assert.equal(noLedgerPreview.reconciliation.basis, 'file');
+assert.equal(noLedgerPreview.reconciliation.account_after_import, undefined);
+
+// A Schwab YTD export starts mid-history: the earlier position and cash live
+// in the account ledger, not in the file.
+const schwabRow = (date: string, action: string, symbol: string, quantity: string, price: string, amount: string) =>
+  [date, action, symbol, 'Synthetic', quantity, price, '', amount].join('\t');
+const schwabEarlyRows = [
+  schwabRow('01/05/2026', 'MoneyLink Transfer', '', '', '', '$1000.00'),
+  schwabRow('01/06/2026', 'Buy', 'VOO', '1', '$500.00', '-$500.00'),
+  schwabRow('01/07/2026', 'Buy', 'QQQM', '2', '$200.00', '-$400.00'),
+];
+const schwabMidRows = [
+  schwabRow('06/05/2026', 'Sell', 'VOO', '0.5', '$600.00', '$300.00'),
+  schwabRow('06/06/2026', 'Buy', 'QQQM', '2', '$200.00', '-$400.00'),
+];
+const schwabTsv = (rows: string[]) => [SCHWAB_HEADERS.join('\t'), ...rows].join('\n');
+const schwabEarly = schwabImportAdapter.audit({ text: schwabTsv(schwabEarlyRows), fileName: 'early.tsv' }, { mode: 'append', account_ledger: [] });
+assert.equal(schwabEarly.errors.length, 0);
+const schwabEarlyItems = newLedgerItemsForAppend(schwabEarly);
+const schwabLedger = [
+  ...schwabEarlyItems.trades.map((trade) => ({
+    date: trade.effective_date,
+    usd_amount: Number(trade.usd_amount),
+    kind: 'trade',
+    import_key: trade.import_key,
+    ticker: trade.ticker,
+    shares: trade.side === 'buy' ? Number(trade.shares) : -Number(trade.shares),
+  })),
+  ...schwabEarlyItems.cash_events.map((event) => ({ date: event.effective_date, usd_amount: Number(event.usd_amount), kind: event.event_type, import_key: event.import_key })),
+];
+const schwabKeys = new Set(schwabLedger.map((entry) => entry.import_key));
+const negativeWarning = (warnings: string[]) => warnings.filter((warning) => warning.includes('为负'));
+
+const midWithLedger = schwabImportAdapter.audit({ text: schwabTsv(schwabMidRows), fileName: 'ytd.tsv' }, {
+  mode: 'append',
+  existing_import_keys: schwabKeys,
+  account_ledger: schwabLedger,
+});
+assert.equal(midWithLedger.reconciliation.basis, 'account_after_import');
+assert.deepEqual(midWithLedger.reconciliation.account_after_import, {
+  ending_cash_usd: '0.0000000000',
+  ending_shares: { QQQM: '4.0000000000', VOO: '0.5000000000' },
+});
+assert.equal(midWithLedger.reconciliation.ending_cash_usd, '-100.0000000000', 'file-only figures stay available');
+assert.equal(midWithLedger.reconciliation.ending_shares.VOO, '-0.5000000000');
+assert.equal(midWithLedger.reconciliation.first_date, '2026-06-05');
+assert.deepEqual(negativeWarning(midWithLedger.warnings), [], 'a mid-history file over a complete ledger raises no negative warnings');
+
+const midNoLedger = schwabImportAdapter.audit({ text: schwabTsv(schwabMidRows), fileName: 'ytd.tsv' }, { mode: 'append' });
+assert.equal(midNoLedger.reconciliation.basis, 'file');
+assert.equal(midNoLedger.reconciliation.account_after_import, undefined);
+assert.ok(midNoLedger.warnings.some((warning) => warning.includes('期末现金为 -100.0000000000 USD')));
+const sharesWarning = midNoLedger.warnings.find((warning) => warning.includes('期末持股为负'));
+assert.ok(sharesWarning, 'negative file-only shares are flagged');
+assert.match(sharesWarning!, /VOO -0\.5 股/);
+assert.match(sharesWarning!, /2026-06-05/);
+assert.doesNotMatch(sharesWarning!, /QQQM/);
+assert.equal(midNoLedger.can_commit, true, 'the warning never blocks the import');
+
+const fullOverLedger = schwabImportAdapter.audit({ text: schwabTsv([...schwabEarlyRows, ...schwabMidRows]), fileName: 'full.tsv' }, {
+  mode: 'append',
+  existing_import_keys: schwabKeys,
+  account_ledger: schwabLedger,
+});
+assert.equal(fullOverLedger.status_counts.duplicate, 3);
+assert.deepEqual(
+  fullOverLedger.reconciliation.account_after_import,
+  midWithLedger.reconciliation.account_after_import,
+  'rows already in the ledger are not counted twice',
+);
+
+const midReplace = schwabImportAdapter.audit({ text: schwabTsv(schwabMidRows), fileName: 'ytd.tsv' }, {
+  mode: 'replace_source',
+  existing_import_keys: schwabKeys,
+  account_ledger: schwabLedger,
+});
+assert.equal(midReplace.reconciliation.basis, 'file', 'a replacement is reconciled on the file alone');
+assert.equal(midReplace.reconciliation.account_after_import, undefined);
+assert.ok(midReplace.warnings.some((warning) => warning.includes('期末持股为负')));
+
+const missingEarlier = schwabImportAdapter.audit({ text: schwabTsv(schwabMidRows), fileName: 'ytd.tsv' }, {
+  mode: 'append',
+  existing_import_keys: new Set(),
+  account_ledger: schwabLedger.filter((entry) => entry.ticker !== 'VOO'),
+});
+const accountSharesWarning = missingEarlier.warnings.find((warning) => warning.includes('导入后账户期末持股为负'));
+assert.ok(accountSharesWarning, 'negative shares after the import are flagged against the account');
+assert.match(accountSharesWarning!, /VOO -0\.5 股/);
+
 console.log('portfolio import adapter checks passed');

@@ -804,21 +804,39 @@ function EventKindSummary({ rows }: { rows: ImportPreviewRow[] }) {
 }
 
 function ReconciliationSummary({ reconciliation }: { reconciliation: ImportReconciliation }) {
-  const holdings = Object.entries(reconciliation.ending_shares);
+  // An append audited against the account's ledger leads with the account
+  // after the import; the file's own figures stay visible underneath.
+  const account = reconciliation.basis === 'account_after_import' ? reconciliation.account_after_import : undefined;
+  const holdings = Object.entries(account ? account.ending_shares : reconciliation.ending_shares);
   return (
     <section className="space-y-2" aria-labelledby="portfolio-import-reconciliation-title">
       <div className="flex items-center justify-between gap-2">
         <h3 id="portfolio-import-reconciliation-title" className="text-sm font-semibold">导入前对账</h3>
+        <span className="text-xs text-muted-foreground">
+          {account ? '按账户已有记录加本次新增行计算' : `仅按文件内记录计算${reconciliation.first_date ? `（文件从 ${reconciliation.first_date} 开始）` : ''}`}
+        </span>
       </div>
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
-        <ReconciliationMetric label="期末现金" value={`${reconciliation.ending_cash_usd} USD`} />
+        <ReconciliationMetric
+          label={account ? '导入后账户期末现金' : '文件内期末现金'}
+          value={`${account ? account.ending_cash_usd : reconciliation.ending_cash_usd} USD`}
+        />
         <ReconciliationMetric label="外部入金" value={`${reconciliation.investor_inflows_usd} USD`} />
         <ReconciliationMetric label="外部流出" value={`${reconciliation.investor_outflows_usd} USD`} />
-        <ReconciliationMetric label="证券数量" value={String(holdings.length)} />
+        <ReconciliationMetric label={account ? '导入后持有证券' : '证券数量'} value={String(holdings.length)} />
       </div>
       {holdings.length > 0 && (
         <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-xs text-muted-foreground">
+          {account && <span>导入后持股</span>}
           {holdings.map(([ticker, shares]) => <span key={ticker}><strong className="font-num text-foreground">{ticker}</strong> {shares} 股</span>)}
+        </div>
+      )}
+      {account && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-elevated px-3 py-2 text-xs text-muted-foreground">
+          <span>
+            文件内期末现金 <strong className="font-num font-medium text-foreground">{reconciliation.ending_cash_usd} USD</strong>
+            {reconciliation.first_date ? `（文件从 ${reconciliation.first_date} 开始，未含之前的记录）` : ''}
+          </span>
         </div>
       )}
       {Object.entries(reconciliation.cash_by_kind).length > 0 && (

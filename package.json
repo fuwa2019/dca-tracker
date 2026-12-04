@@ -24,6 +24,7 @@
     "test:etf-holdings": "node --experimental-strip-types scripts/verify-etf-holdings.ts",
     "test:competitive-fixture": "node scripts/verify-competitive-fixture.mjs",
     "test:portfolio-import": "node --experimental-strip-types scripts/verify-portfolio-import-adapters.ts",
+    "test:ibkr-ytd": "node --experimental-strip-types scripts/verify-ibkr-ytd-import.ts",
     "test:portfolio-multi-currency": "node scripts/verify-portfolio-multi-currency.mjs",
     "test:portfolio-ledger-migration": "node scripts/verify-portfolio-ledger-migration.mjs",
     "test:schwab": "node scripts/verify-schwab-market-data.mjs",
