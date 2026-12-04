@@ -15,6 +15,9 @@
  *   at the end, so a same-day deposit + buy is neutral.
  * - internal: trades, dividends, interest, taxes, fees and FX conversion P&L
  *   stay inside the portfolio. They change NAV and therefore are return.
+ * - inferred: when no funding records exist, same-day sell proceeds and
+ *   internal cash credits are available before buys. Only the remaining
+ *   cash shortfall is treated as an external deposit.
  * - excluded: manual CNY->USD transfer rows when broker deposits exist. They
  *   describe money before it reached the broker; the broker deposit is the
  *   in-account record, so counting both would double the capital.
@@ -46,6 +49,7 @@ export type FlowBasis =
 
 export interface LedgerTrade {
   id?: string;
+  createdAt?: string | null;
   date: string;
   ticker: string;
   side: 'buy' | 'sell';
@@ -190,6 +194,7 @@ export function buildLedger(
       const nativePrice = currency === 'USD' ? num(row.price) : num(row.source_price);
       return {
         id: row.id,
+        createdAt: row.created_at,
         date: row.trade_date,
         ticker: row.ticker.trim().toUpperCase(),
         side: row.side,
@@ -225,14 +230,21 @@ export function buildLedger(
 }
 
 /**
- * Trade-only ledgers: sell proceeds and internal cash fund later buys first;
- * any shortfall becomes a synthetic deposit on the buy date.
+ * With no funding records, settle each day's cash credits before its debits.
+ * In particular, same-day sale proceeds can pay for buys. Any remaining
+ * shortfall becomes a synthetic deposit on that date.
  */
 function inferTradeFunding(trades: LedgerTrade[], internal: LedgerCashEvent[]): LedgerCashEvent[] {
   const events = [
-    ...trades.map((trade) => ({ date: trade.date, amount: trade.cashUsd, order: 1 })),
-    ...internal.map((event) => ({ date: event.date, amount: event.amountUsd, order: 0 })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+    ...trades.map((trade) => ({
+      date: trade.date, createdAt: trade.createdAt, id: trade.id,
+      amount: trade.cashUsd, order: trade.side === 'sell' && trade.cashUsd > 0 ? 1 : 3,
+    })),
+    ...internal.map((event) => ({
+      date: event.date, createdAt: undefined, id: event.id,
+      amount: event.amountUsd, order: event.amountUsd > 0 ? 0 : 2,
+    })),
+  ].sort((a, b) => compareByDate(a, b) || a.order - b.order || compareTradeIdentity(a, b) || a.amount - b.amount);
   const inferred: LedgerCashEvent[] = [];
   let cash = 0;
   for (const event of events) {
@@ -253,6 +265,10 @@ function inferTradeFunding(trades: LedgerTrade[], internal: LedgerCashEvent[]): 
 
 function compareByDate(a: { date: string }, b: { date: string }): number {
   return a.date.localeCompare(b.date);
+}
+
+function compareTradeIdentity(a: Pick<LedgerTrade, 'createdAt' | 'id'>, b: Pick<LedgerTrade, 'createdAt' | 'id'>): number {
+  return (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || (a.id ?? '').localeCompare(b.id ?? '');
 }
 
 // ---------------------------------------------------------------------------
@@ -343,6 +359,22 @@ function asOfLookup(series: ReadonlyMap<string, number> | undefined) {
   };
 }
 
+/** The series visits dates in ascending order. Each trade is visited at most once. */
+function tradeFallbackLookup(trades: readonly LedgerTrade[]) {
+  const firstFxRate = trades.find((trade) => trade.fxRateToUsd)?.fxRateToUsd ?? null;
+  let cursor = 0;
+  let nativePrice: number | null = null;
+  let priorFxRate: number | null = null;
+  return (date: string) => {
+    while (cursor < trades.length && trades[cursor].date <= date) {
+      const trade = trades[cursor++];
+      if (trade.nativePrice) nativePrice = trade.nativePrice;
+      if (trade.fxRateToUsd) priorFxRate = trade.fxRateToUsd;
+    }
+    return { nativePrice, fxRateToUsd: priorFxRate ?? firstFxRate };
+  };
+}
+
 export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
   const { ledger } = input;
   const eventDates = [...ledger.trades.map((t) => t.date), ...ledger.cash.filter((e) => e.role !== 'excluded').map((e) => e.date)];
@@ -389,16 +421,18 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
     return found;
   };
   const tradesByDay = new Map<string, LedgerTrade[]>();
-  for (const trade of ledger.trades) push(tradesByDay, rollForward(trade.date), trade);
   const cashByDay = new Map<string, LedgerCashEvent[]>();
   for (const event of ledger.cash) if (event.role !== 'excluded') push(cashByDay, rollForward(event.date), event);
 
   const tickerCurrency = new Map<string, string>();
   const tickerTrades = new Map<string, LedgerTrade[]>();
-  for (const trade of ledger.trades) {
+  const orderedTrades = [...ledger.trades].sort((a, b) => compareByDate(a, b) || compareTradeIdentity(a, b));
+  for (const trade of orderedTrades) {
+    push(tradesByDay, rollForward(trade.date), trade);
     tickerCurrency.set(trade.ticker, trade.currency);
     push(tickerTrades, trade.ticker, trade);
   }
+  const fallbackLookup = new Map([...tickerTrades].map(([ticker, trades]) => [ticker, tradeFallbackLookup(trades)]));
   const closeLookup = new Map<string, (date: string) => number | null>();
   for (const ticker of tickerCurrency.keys()) closeLookup.set(ticker, asOfLookup(input.closes.get(ticker)));
   const fxLookup = new Map<string, (date: string) => number | null>();
@@ -423,8 +457,8 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
     }
     const close = closeLookup.get(ticker)?.(date) ?? null;
     if (close !== null) return close;
-    const lastTrade = [...(tickerTrades.get(ticker) ?? [])].reverse().find((t) => t.date <= date && t.nativePrice);
-    if (lastTrade?.nativePrice) {
+    const lastPrice = fallbackLookup.get(ticker)?.(date).nativePrice ?? null;
+    if (lastPrice !== null) {
       complete = false;
       warnOnce(`price:${ticker}`, {
         code: 'missing_price',
@@ -432,7 +466,7 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
         date,
         message: `${ticker} 自 ${date} 起缺少收盘价，暂按最近成交价估值。`,
       });
-      return lastTrade.nativePrice;
+      return lastPrice;
     }
     return null;
   };
@@ -442,9 +476,7 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
     if (currency === 'USD') return 1;
     const market = fxLookup.get(currency)?.(date) ?? null;
     if (market !== null) return market;
-    const trades = tickerTrades.get(ticker) ?? [];
-    const prior = [...trades].reverse().find((t) => t.date <= date && t.fxRateToUsd);
-    const rate = prior?.fxRateToUsd ?? trades.find((t) => t.fxRateToUsd)?.fxRateToUsd ?? null;
+    const rate = fallbackLookup.get(ticker)?.(date).fxRateToUsd ?? null;
     warnOnce(`fx:${ticker}`, {
       code: 'fx_trade_rate',
       ticker,

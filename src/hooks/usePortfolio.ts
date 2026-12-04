@@ -7,6 +7,7 @@ import { LOCAL_MODE } from '@/lib/localMode';
 import { summarizeCashflows } from '@/lib/calc/cashflows';
 import { SHARE_TOKEN } from '@/lib/shareSession';
 import { fetchSharedLedger } from '@/lib/sharedLedger';
+import { fetchAllRows } from '@/lib/priceBackfill';
 import {
   localCashflows,
   localPortfolioHistory,
@@ -49,14 +50,18 @@ export function useTransactions() {
         return [...localTransactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date) || b.created_at.localeCompare(a.created_at));
       }
       if (SHARE_TOKEN) return (await fetchSharedLedger()).transactions;
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('*')
-        .order('trade_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .abortSignal(AbortSignal.timeout(CORE_REQUEST_TIMEOUT_MS));
-      if (error) throw error;
-      return data ?? [];
+      return fetchAllRows<TxnRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('*')
+          .order('trade_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+          .abortSignal(AbortSignal.timeout(CORE_REQUEST_TIMEOUT_MS));
+        if (error) throw error;
+        return data ?? [];
+      });
     },
   });
 }
@@ -67,13 +72,17 @@ export function useCashflows() {
     queryFn: async () => {
       if (LOCAL_MODE) return [...localCashflows].sort((a, b) => b.cny_out_date.localeCompare(a.cny_out_date));
       if (SHARE_TOKEN) return (await fetchSharedLedger()).cashflows;
-      const { data, error } = await supabase
-        .from('cashflows')
-        .select('*')
-        .order('cny_out_date', { ascending: false })
-        .abortSignal(AbortSignal.timeout(CORE_REQUEST_TIMEOUT_MS));
-      if (error) throw error;
-      return data ?? [];
+      return fetchAllRows<CashRow>(async (from, to) => {
+        const { data, error } = await supabase
+          .from('cashflows')
+          .select('*')
+          .order('cny_out_date', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, to)
+          .abortSignal(AbortSignal.timeout(CORE_REQUEST_TIMEOUT_MS));
+        if (error) throw error;
+        return data ?? [];
+      });
     },
   });
 }

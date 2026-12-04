@@ -6,6 +6,7 @@
 // Each property cites the commit that fixed the bug it guards, or states the
 // invariant it proves. Open defects are recorded with `knownBug` on a
 // reproduced counterexample.
+import assert from 'node:assert/strict';
 import { describe, property, example, knownBug, fc, finish } from './harness.ts';
 import {
   buildLedger,
@@ -110,7 +111,7 @@ function build(
       source_description: null,
       import_source: null,
       import_key: null,
-      // Distinct per row; see the knownBug below for equal created_at.
+      // Distinct per row; equal created_at is covered separately below.
       created_at: `${dayStr(day)}T00:00:00.${String(seq).padStart(3, '0')}Z`,
     } as Row;
   };
@@ -198,7 +199,7 @@ function positionsEqual(a: Position[], b: Position[]): boolean {
 function referenceFifo(rows: Row[]) {
   const out = new Map<string, { lots: Array<{ sh: number; unit: number }>; realized: number; net: number }>();
   const ordered = [...rows].sort((a, b) =>
-    a.trade_date.localeCompare(b.trade_date) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.created_at.localeCompare(b.created_at));
+    a.trade_date.localeCompare(b.trade_date) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   for (const r of ordered) {
     const tk = r.ticker.trim().toUpperCase();
     const st = out.get(tk) ?? { lots: [], realized: 0, net: 0 };
@@ -315,13 +316,16 @@ property('scaling every amount and share count by k>0 leaves TWR unchanged', [sc
   }));
   const flows = s.cashflows.map((c) => ({ ...c, usd_amount: Number(c.usd_amount) * k }));
   const sa = series(s);
-  // Scale invariance holds only away from a zero NAV: the TWR step skips a day
-  // when its denominator is <= 1e-9 (an absolute threshold), so a ledger whose
-  // NAV is exactly 0 by construction (e.g. deposit 500, tax -500, buy with
-  // cash it does not have) flips on float residue under scaling. Those days are
-  // already flagged by unfunded_period/negative_cash; exclude them here.
-  fc.pre(!sa.warnings.some((w) => w.code === 'unfunded_period' || w.code === 'negative_cash'));
   const a = sa.points;
+  // Scale invariance covers funded, non-boundary returns. The engine uses an
+  // absolute denominator floor and drops returns <= -100%. Roundoff near a
+  // total loss can cross the latter cutoff without emitting a warning.
+  fc.pre(!sa.warnings.some((w) => w.code === 'unfunded_period' || w.code === 'negative_cash'));
+  fc.pre(a.every((point, i) => {
+    const denominator = (a[i - 1]?.navUsd ?? 0) + point.externalInflowUsd;
+    const valueBeforeOutflow = point.navUsd + point.externalOutflowUsd;
+    return denominator <= 1e-9 || Math.abs(valueBeforeOutflow) > 16 * Number.EPSILON * denominator;
+  }));
   const b = series(s, scaled, flows).points;
   if (a.length !== b.length) return false;
   return a.every((p, i) => close(1 + p.cumulativeTwr, 1 + b[i].cumulativeTwr, 1e-7, 1e-9));
@@ -361,7 +365,7 @@ property('cumulative TWR factor is finite and > 0 for positive price paths (826d
   series(s).points.every((p) => Number.isFinite(p.cumulativeTwr) && 1 + p.cumulativeTwr > 0));
 
 // Every ticker gets a close on its first trade date, so valuation never falls
-// back to the last trade price: that fallback is order-dependent (knownBug below).
+// back to the last trade price: missing closes and FX have their own property below.
 property('explicit-flow ledgers with closes: row order does not change the series', [scenarioArb(), permArb], (s, keys) => {
   const flows = [{ cashflow_kind: 'broker_deposit', effective_date: dayStr(0), usd_amount: 1 }, ...s.cashflows];
   const table = structuredClone(s.priceTable);
@@ -405,13 +409,65 @@ example('fixed: same-day sell listed before its buy keeps the holding (f684cf0)'
 });
 
 // ---------------------------------------------------------------------------
+// Same-day permutations
+// ---------------------------------------------------------------------------
+
+describe('same-day ledger order');
+
+const tx = (trade_date: string, ticker: string, side: 'buy' | 'sell', shares: number, price: number, created_at = `${trade_date}T00:00:00Z`) =>
+  ({ trade_date, ticker, side, shares, price, fees_usd: 0, settled_amount_usd: null, source_currency: 'USD', created_at }) as unknown as Row;
+
+const batchAmounts = fc.array(fc.integer({ min: 1, max: 1000 }), { minLength: 2, maxLength: 8 });
+
+property('same-day buys with equal created_at: FIFO matches ID order after any shuffle', [batchAmounts, permArb], (prices, keys) => {
+  const buys = prices.map((price, i) => ({ ...tx(dayStr(0), 'AAA', 'buy', 1, price), id: `buy-${i}` }));
+  const sell = { ...tx(dayStr(1), 'AAA', 'sell', 1, 500), id: 'sell' };
+  const expected = aggregatePositions([...buys, sell]);
+  assert.equal(expected[0].realizedUsd, 500 - prices[0]);
+  assert.deepEqual(aggregatePositions([...permute(buys, keys), sell]), expected);
+});
+
+property('missing close and FX: each uses the latest eligible trade after any same-day shuffle', [fc.integer({ min: 1, max: 100 }), permArb], (price, keys) => {
+  const foreignBuy = (day: number, id: string, created_at: string | null, nativePrice: number | null, fx: number | null) => ({
+    ...tx(dayStr(day), 'AAA', 'buy', 1, 1), id, created_at, settled_amount_usd: -1,
+    source_currency: 'EUR', source_price: nativePrice, fx_rate_to_usd: fx,
+  });
+  const buys = [
+    foreignBuy(0, 'missing-time', null, price + 3, 4),
+    foreignBuy(0, 'z', `${dayStr(0)}T01:00:00Z`, price + 2, 0.25),
+    foreignBuy(0, 'a', `${dayStr(0)}T02:00:00Z`, price, 0.5),
+    foreignBuy(0, 'b', `${dayStr(0)}T02:00:00Z`, null, 2),
+  ];
+  const nextDay = foreignBuy(1, 'next-day', null, price + 1, null);
+  const flows = [{ cashflow_kind: 'broker_deposit', effective_date: dayStr(0), usd_amount: 10 }];
+  const value = (rows: LedgerTransactionRow[]) => buildLedgerSeries({ ledger: buildLedger([...rows, nextDay], flows), closes: new Map(), asOfDate: dayStr(2) });
+  const expected = value(buys);
+  assert.deepEqual(expected.points.map((point) => point.navUsd), [6 + 4 * price * 2, 5 + 5 * (price + 1) * 2, 5 + 5 * (price + 1) * 2]);
+  assert.deepEqual(value(permute(buys, keys)), expected);
+});
+
+property('inferred funding: same-day sales fund buys first after any shuffle', [batchAmounts, batchAmounts, permArb], (buys, sells, keys) => {
+  const opener = { ...tx(dayStr(0), 'AAA', 'buy', sells.length, 100), id: 'opening' };
+  const sameDay = [
+    ...buys.map((price, i) => ({ ...tx(dayStr(1), 'BBB', 'buy', 1, price), id: `buy-${i}` })),
+    ...sells.map((price, i) => ({ ...tx(dayStr(1), 'AAA', 'sell', 1, price), id: `sell-${i}` })),
+  ];
+  const ledger = (rows: Row[]) => buildLedger([opener, ...rows], []);
+  const expected = ledger(sameDay);
+  const shuffled = ledger(permute(sameDay, keys));
+  assert.equal(expected.flowBasis, 'inferred_from_trades');
+  const total = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amount, 0);
+  assert.equal(total(expected.cash.filter((event) => event.date === dayStr(1) && event.inferred).map((event) => event.amountUsd)),
+    Math.max(0, total(buys) - total(sells)));
+  assert.deepEqual(shuffled.cash, expected.cash);
+  assert.deepEqual(buildLedgerSeries({ ledger: shuffled, closes: new Map() }), buildLedgerSeries({ ledger: expected, closes: new Map() }));
+});
+
+// ---------------------------------------------------------------------------
 // Known open bugs
 // ---------------------------------------------------------------------------
 
 describe('known open bugs');
-
-const tx = (trade_date: string, ticker: string, side: 'buy' | 'sell', shares: number, price: number, created_at = `${trade_date}T00:00:00Z`) =>
-  ({ trade_date, ticker, side, shares, price, fees_usd: 0, settled_amount_usd: null, source_currency: 'USD', created_at }) as unknown as Row;
 
 knownBug(
   'realized (always FIFO) + unrealized (avg basis) == total P&L',
@@ -426,20 +482,6 @@ knownBug(
 );
 
 knownBug(
-  'inferred funding does not depend on same-day trade order',
-  'portfolioLedger.ts:231-252 inferTradeFunding walks trades in input order',
-  {
-    // Day 2: sell A then buy B nets to zero, so only the first buy needs funding.
-    buyFirst: [tx('2026-01-02', 'A', 'buy', 1, 100), tx('2026-01-05', 'B', 'buy', 1, 100), tx('2026-01-05', 'A', 'sell', 1, 100)],
-    sellFirst: [tx('2026-01-02', 'A', 'buy', 1, 100), tx('2026-01-05', 'A', 'sell', 1, 100), tx('2026-01-05', 'B', 'buy', 1, 100)],
-  },
-  ({ buyFirst, sellFirst }) => {
-    const inferred = (rows: Row[]) => buildLedger(rows, []).cash.filter((e) => e.inferred).reduce((a, e) => a + e.amountUsd, 0);
-    return close(inferred(buyFirst), inferred(sellFirst)); // currently 200 vs 100
-  },
-);
-
-knownBug(
   'solveXirr finds a root when one exists (multiple sign changes)',
   'portfolioLedger.ts:770 bracket [-0.9999, hi] has equal-sign ends',
   [-100, 230, -132, 0.0001].map((amount, y) => ({ amount, when: new Date(Date.UTC(2020 + y, 0, 1)) })),
@@ -450,40 +492,6 @@ knownBug(
     const t0 = events[0].when.getTime();
     const npv = events.reduce((a, e) => a + e.amount / Math.pow(1 + rate, (e.when.getTime() - t0) / 86_400_000 / 365), 0);
     return Math.abs(npv) < 1e-6;
-  },
-);
-
-// NEW (found while writing these properties): same-day buys that share one
-// created_at are FIFO-ordered by input order. Import RPCs (0043, 0050) insert
-// a whole batch in one transaction, so every row gets the same now(), and
-// usePortfolio orders by trade_date, created_at only, leaving the tie order to
-// Postgres. Realized P&L and FIFO cost can then change between loads.
-knownBug(
-  'same-day buys with equal created_at: FIFO result independent of row order',
-  'position.ts:45-48 sort has no tiebreak past created_at',
-  {
-    a: [tx('2026-01-02', 'A', 'buy', 1, 10), tx('2026-01-02', 'A', 'buy', 1, 20), tx('2026-01-03', 'A', 'sell', 1, 15)],
-    b: [tx('2026-01-02', 'A', 'buy', 1, 20), tx('2026-01-02', 'A', 'buy', 1, 10), tx('2026-01-03', 'A', 'sell', 1, 15)],
-  },
-  ({ a, b }) => positionsEqual(aggregatePositions(a), aggregatePositions(b)), // realized +5 vs -5
-);
-
-// NEW (found by the row-order property above): with no close yet, a holding
-// is valued at the last trade's price, found by scanning trades in input order
-// (portfolioLedger.ts:426). Two same-day buys at different prices therefore
-// value the position differently depending on which row comes last, and the
-// DB returns same-batch rows (equal created_at) in unspecified order.
-knownBug(
-  'missing-close fallback price does not depend on same-day row order',
-  'portfolioLedger.ts:426 priceFor reverse().find over input-ordered trades',
-  {
-    a: [tx('2026-01-01', 'AAA', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1.01)],
-    b: [tx('2026-01-01', 'AAA', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1.01), tx('2026-01-07', 'BBB', 'buy', 1, 1)],
-  },
-  ({ a, b }) => {
-    const flows = [{ cashflow_kind: 'broker_deposit', effective_date: '2026-01-01', usd_amount: 10 }];
-    const nav = (rows: Row[]) => buildLedgerSeries({ ledger: buildLedger(rows, flows), closes: new Map() }).points.at(-1)!.navUsd;
-    return close(nav(a), nav(b)); // currently 10.01 vs 9.99
   },
 );
 

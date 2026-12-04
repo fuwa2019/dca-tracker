@@ -21,6 +21,7 @@ import {
   type LedgerCashflowRow,
   type LedgerTransactionRow,
 } from '../../../src/lib/calc/portfolioLedger.ts';
+import { fetchAllRows } from '../../../src/lib/priceBackfill.ts';
 
 export interface LedgerPerformanceEnv {
   SUPABASE_URL?: string;
@@ -44,14 +45,16 @@ function serviceHeaders(env: LedgerPerformanceEnv): Record<string, string> {
   };
 }
 
-async function restGet<T>(env: LedgerPerformanceEnv, path: string): Promise<T> {
-  const response = await fetch(`${env.SUPABASE_URL!}/rest/v1/${path}`, {
-    headers: serviceHeaders(env),
+function restGet<T>(env: LedgerPerformanceEnv, path: string): Promise<T[]> {
+  return fetchAllRows<T>(async (from, to) => {
+    const response = await fetch(`${env.SUPABASE_URL!}/rest/v1/${path}&limit=${to - from + 1}&offset=${from}`, {
+      headers: serviceHeaders(env),
+    });
+    if (!response.ok) {
+      throw new Error(`supabase GET ${path} at offset ${from} -> ${response.status} ${await response.text()}`);
+    }
+    return (await response.json()) as T[];
   });
-  if (!response.ok) {
-    throw new Error(`supabase GET ${path} -> ${response.status} ${await response.text()}`);
-  }
-  return (await response.json()) as T;
 }
 
 async function rpc<T>(env: LedgerPerformanceEnv, fn: string, body: unknown): Promise<T> {
@@ -81,15 +84,15 @@ export async function refreshLedgerPerformanceForUser(
   const base: LedgerRefreshItem = { user_id: userId, benchmark, status: 'skipped' };
 
   const [transactions, cashflows] = await Promise.all([
-    restGet<LedgerTransactionRow[]>(
+    restGet<LedgerTransactionRow>(
       env,
-      `transactions?select=trade_date,ticker,side,shares,price,settled_amount_usd,fees_usd,source_currency,source_price,fx_rate_to_usd`
-        + `&user_id=eq.${userId}&order=trade_date.asc`,
+      `transactions?select=id,trade_date,created_at,ticker,side,shares,price,settled_amount_usd,fees_usd,source_currency,source_price,fx_rate_to_usd`
+        + `&user_id=eq.${userId}&order=trade_date.asc,created_at.asc,id.asc`,
     ),
-    restGet<LedgerCashflowRow[]>(
+    restGet<LedgerCashflowRow>(
       env,
-      `cashflows?select=effective_date,usd_in_date,cny_out_date,cashflow_kind,usd_amount,cny_amount`
-        + `&user_id=eq.${userId}&order=effective_date.asc`,
+      `cashflows?select=id,effective_date,usd_in_date,cny_out_date,cashflow_kind,usd_amount,cny_amount`
+        + `&user_id=eq.${userId}&order=effective_date.asc,id.asc`,
     ),
   ]);
 
@@ -105,11 +108,11 @@ export async function refreshLedgerPerformanceForUser(
   const wanted = [...new Set([...tickers, benchmark])];
   // Positions are valued at the ORDINARY close (dividends are explicit cash
   // events); the benchmark uses the adjusted close as its total-return proxy.
-  const priceRows = await restGet<PriceRow[]>(
+  const priceRows = await restGet<PriceRow>(
     env,
     `daily_prices?select=ticker,trade_date,close,adjusted_close`
       + `&ticker=in.(${wanted.map((t) => `"${t}"`).join(',')})`
-      + `&trade_date=gte.${earliest}&order=trade_date.asc`,
+      + `&trade_date=gte.${earliest}&order=trade_date.asc,ticker.asc`,
   );
 
   const closes = new Map<string, Map<string, number>>();

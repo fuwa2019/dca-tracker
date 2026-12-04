@@ -45,7 +45,8 @@ export function aggregatePositions(transactions: TxnRow[]): Position[] {
     const sorted = [...txns].sort((a, b) =>
       a.trade_date.localeCompare(b.trade_date)
       || (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1)
-      || a.created_at.localeCompare(b.created_at));
+      || a.created_at.localeCompare(b.created_at)
+      || (a.id ?? '').localeCompare(b.id ?? ''));
 
     // Average-cost tracking
     let avgShares = 0;

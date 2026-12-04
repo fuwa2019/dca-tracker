@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { refreshLedgerPerformanceForUser } from '../workers/quote/src/ledgerPerformance.ts';
 import { fetchAllRows, fetchHistoryPages, symbolsNeedingBackfill } from '../src/lib/priceBackfill.ts';
 
 const today = '2026-09-29';
@@ -58,5 +59,58 @@ ranges.length = 0;
 assert.equal((await read(all.slice(0, 2000))).length, 2000);
 assert.equal(ranges.length, 3);
 await assert.rejects(fetchAllRows(async () => { throw new Error('page failed'); }), /page failed/);
+
+// Worker integration: mimic PostgREST's row cap for all three actual queries.
+const dateAt = (i) => new Date(Date.UTC(2020, 0, i + 1)).toISOString().slice(0, 10);
+const firstDay = dateAt(0);
+const rowId = (i) => String(i).padStart(4, '0');
+const transactions = all.map((i) => ({
+  id: rowId(i), trade_date: firstDay, created_at: `${firstDay}T00:00:00Z`,
+  ticker: 'AAA', side: 'buy', shares: i === 2499 ? 2 : 1, price: 10,
+}));
+const cashflows = all.map((i) => ({
+  id: rowId(i), effective_date: firstDay, cashflow_kind: 'broker_deposit', usd_amount: i === 2499 ? 100 : 20,
+}));
+const dailyPrices = all.map((i) => ({ ticker: 'AAA', trade_date: dateAt(i), close: 10 + i, adjusted_close: 10 + i }));
+const tables = {
+  transactions: { rows: transactions, order: 'trade_date.asc,created_at.asc,id.asc' },
+  cashflows: { rows: cashflows, order: 'effective_date.asc,id.asc' },
+  daily_prices: { rows: dailyPrices, order: 'trade_date.asc,ticker.asc' },
+};
+const offsets = new Map(Object.keys(tables).map((table) => [table, []]));
+let written;
+const originalFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const { pathname, searchParams } = new URL(url);
+  if (pathname === '/rest/v1/rpc/write_ledger_performance_cache') {
+    written = JSON.parse(init.body);
+    return Response.json({ ok: true, points: written.p_series.length });
+  }
+  const table = pathname.split('/').at(-1);
+  assert.ok(Object.hasOwn(tables, table), `unexpected query: ${pathname}`);
+  const { rows, order } = tables[table];
+  const from = Number(searchParams.get('offset'));
+  assert.equal(searchParams.get('limit'), '1000');
+  offsets.get(table).push(from);
+  assert.equal(searchParams.get('order'), order);
+  if (table === 'transactions') {
+    const selected = searchParams.get('select').split(',');
+    assert.ok(selected.includes('created_at') && selected.includes('id'));
+  }
+  return Response.json(rows.slice(from, from + 1000));
+};
+try {
+  const result = await refreshLedgerPerformanceForUser({ SUPABASE_URL: 'https://supabase.invalid' }, 'test-user', 'AAA');
+  assert.equal(result.status, 'written');
+  assert.equal(result.complete, true);
+  assert.equal(result.points, 2500);
+  for (const tableOffsets of offsets.values()) assert.deepEqual(tableOffsets, [0, 1000, 2000]);
+  assert.deepEqual(written.p_series.map(({ date }) => date), dailyPrices.map(({ trade_date }) => trade_date));
+  // The final transaction and deposit both affect the first day-to-day return.
+  assert.equal(written.p_series[1].return_pct_user, (50080 + 2501) / 50080 - 1);
+  assert.equal(written.p_series.at(-1).return_pct_spy, 2509 / 10 - 1);
+} finally {
+  globalThis.fetch = originalFetch;
+}
 
 console.log('price loading checks passed');
