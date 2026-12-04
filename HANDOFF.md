@@ -7,13 +7,13 @@ The chronological session narrative from 2026-08-19 to 2026-08-24 was moved to
 `docs/archive/ai/2026-08-handoff-sessions.md`; durable knowledge lives in the
 documents that own it, listed there and under Related Files below.
 
-## 2026-12-04 — YTD import fixes, IBKR transfer pairing, SIVE.ST (SPA pushed)
+## 2026-12-04 — YTD import fixes, IBKR transfer pairing, SIVE.ST (released)
 
-Owner authorized push and Pages release. Record:
-`docs/release/2026-12-04-import-ytd-transfers-stockholm.md`. Open item:
-migration `0061_stockholm_ticker_suffix.sql` (renames stored SEK trades to
-`.ST`, data only) is waiting for the owner to run it in the Supabase SQL
-editor; the SPA works before and after it.
+Owner authorized push and Pages release; `1bf8db3` served. Owner applied
+migration `0061_stockholm_ticker_suffix.sql` (SEK trades renamed to `.ST`,
+data only) in the SQL editor. Record:
+`docs/release/2026-12-04-import-ytd-transfers-stockholm.md`. Open: IBKR cash
+events (dividends, tax) on a SEK listing keep the bare ticker; none exist yet.
 
 ## 2026-10-29 — iPhone portrait/landscape layout (pushed to master)
 

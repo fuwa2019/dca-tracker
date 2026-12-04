@@ -51,5 +51,9 @@ passed. The owner's real Schwab and IBKR YTD exports were audited locally
 ## Production
 
 - Pages: pushed to `origin/master`; see the commit's Cloudflare Pages check.
-- Migration 0061: pending, to be applied by the owner in the Supabase SQL
-  editor. Not run by this session.
+- Pages: `1bf8db3` served; the production transactions chunk contains the
+  new transfer-pairing copy.
+- Migration 0061 applied by the owner in the Supabase SQL editor on
+  2026-12-04 (not run by this session); the editor showed the `set_config`
+  result and no error. This session did not re-verify it against the
+  database.
