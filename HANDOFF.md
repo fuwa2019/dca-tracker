@@ -7,6 +7,57 @@ The chronological session narrative from 2026-08-19 to 2026-08-24 was moved to
 `docs/archive/ai/2026-08-handoff-sessions.md`; durable knowledge lives in the
 documents that own it, listed there and under Related Files below.
 
+## 2026-12-04 — Quality audit phase 2 via Codex
+
+Dispatched as Codex cards (`.agent-runs/cards/`, excluded from Git), each
+re-verified by Claude and reviewed by Codex astra (max two rounds).
+
+- Merged to local master (fast-forward, `c30050c..5d9b16b`, review R2b
+  passed): ledger order determinism (FIFO id tiebreak, fallback price/FX,
+  inferred funding credits-before-debits), paginated transactions/cashflows
+  reads in the browser and in the quote Worker's ledger refresh, demo data
+  removed from production routes, quote ticks revalue only the last point,
+  goal Monte Carlo no longer reruns per tick, concurrent daily-price pages,
+  A-class dead code and six unused dependencies removed. Full CI-equivalent
+  set, both Worker `tsc`, and the release budget (186.1 / 194 KiB) pass.
+  Released 2026-12-05 with owner authorization: see
+  `docs/release/2026-12-05-ledger-determinism-pagination.md`.
+- Not merged: branch `agent/T1-import` (worktree `../dca-agent-import`,
+  `5b0a422`, rebased on `5d9b16b`). Language-independent IBKR keys,
+  withholding tax as tax, split rows blocked, three-account transfer
+  matching, one-to-one stored-key matching, append gating, and a
+  2,300-row pagination workflow test. Round 3 (owner-authorized) fixed all
+  R1b items, but review R1c found two new blockers, both correct on
+  `5d9b16b`/`bbb0267`:
+  1. `ibkrMatching.ts:161`: a canonical `buy` key written by the current
+     version for a `Bought` row is exact-claimed by a later `Buy` row
+     (legacy base equals canonical base). Prefix append of
+     [Bought 1@10, Buy 1@20, Buy 1@10, Sell 2@30] gives FIFO realized
+     40/remaining cost 20 instead of 30/10. Fix: exact-legacy priority only
+     when the legacy base differs from the canonical base.
+  2. `ibkrMatching.ts:184`: two same-day internal transfers (ref 101 booked
+     by old single-account files, ref 202 not) — the booked 101 legs are
+     split across pairs, so 202 is written: deposits/withdrawals 200/100
+     instead of 150/50, TWR 5% instead of 6.67%. Fix: pair booked legs of
+     the same transfer first while keeping a maximum matching.
+  Suggestion: assert set equality of all 4,600 stored keys in
+  `verify-portfolio-import-workflow.mjs`.
+  Round 4 (T1d, `5b0a422`) fixed both R1c samples and the 4,600-key set
+  check, but review R1d found three new blockers (all correct on `0ea93e8`):
+  a later partial sell after a reordered same-cost-total buy append gives
+  FIFO 50/20 instead of 40/10 (`ibkrFifo.ts` only checks within one file);
+  two withdrawals sharing one legacy key let ref 202 claim it, writing 2
+  extra rows (TWR 5% vs 6.67%); a pure new-key append with a sell is
+  wrongly blocked (`ibkrFifo.ts:85`, other-account history moved first).
+  Each round has traded old blockers for new ones in the same matching
+  heuristics. Owner decision 2026-12-05: park the branch unmerged. If
+  resumed, prefer a conservative rule (block any identity group whose
+  stored legacy keys cannot be attributed unambiguously) over another
+  heuristic round. Review files live in `.agent-runs/out/` (not in Git).
+- Follow-ups from review: offset pagination can duplicate/skip a row when a
+  write lands between pages; zero-balance float residue decides whether a
+  -100% day counts.
+
 ## 2026-12-04 — Quality audit phase 1 (read-only, not committed)
 
 Four read-only audits (performance, removable code, fixed bugs → property
