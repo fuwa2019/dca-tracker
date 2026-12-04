@@ -1,0 +1,12 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,Title,Transaction History
+Summary,Header,Field Name,Field Value
+Summary,Data,Base Currency,USD
+Transaction History,Header,Date,Account,Description,Transaction Type,Symbol,Quantity,Price,Gross Amount,Commission,Net Amount,Currency,Exchange Rate,Exchange
+Transaction History,Data,2026-02-01,U00000000,ASX synthetic buy,Buy,BHP,10,35,-350,-1,-351,AUD,0.65,ASX
+Transaction History,Data,2026-02-02,U00000000,HK synthetic sell,Sell,700,-2,100,200,-0.5,199.5,HKD,0.128,SEHK
+Transaction History,Data,2026-02-03,U00000000,HK synthetic dividend,Dividend,700,-,-,10,-,10,HKD,0.128,SEHK
+Transaction History,Data,2026-02-04,U00000000,EUR synthetic deposit,Deposit,-,-,-,100,-,100,EUR,1.08,
+Transaction History,Data,2026-02-05,U00000000,USD synthetic interest,Interest,-,-,-,0.25,-,0.25,USD,1,
+Transaction History,Data,2026-02-06,U00000000,FX synthetic transfer,Forex Trade Component,-,-,-,-100,-,-100,EUR,1.08,
+Transaction History,Data,2026-02-07,U00000000,Unsupported metadata,,,,,,,,,,,

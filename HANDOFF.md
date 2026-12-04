@@ -7,6 +7,27 @@ The chronological session narrative from 2026-08-19 to 2026-08-24 was moved to
 `docs/archive/ai/2026-08-handoff-sessions.md`; durable knowledge lives in the
 documents that own it, listed there and under Related Files below.
 
+## 2026-12-04 — Quality audit phase 1 (read-only, not committed)
+
+Four read-only audits (performance, removable code, fixed bugs → property
+tests, implicit invariants) are in `docs/research/2026-12-quality-audit/`; the
+README there holds the phase-2 priority list. No code, database, or deployment
+change. Open: reproduced correctness issues (IBKR import_key depends on export
+language; Worker `restGet` and `usePortfolio` reads are unpaginated; stock
+splits are ignored silently; withholding tax classified as dividend). Next
+step: owner picks which phase-2 items to authorize.
+
+Phase 2a (test infrastructure, not committed): `fast-check` devDependency,
+`npm run test:properties` (`scripts/properties/`), and CI now also runs
+`test:portfolio-import`, `test:ibkr-ytd`, `test:csv-import`, `test:schwab`.
+`test:portfolio-import` needs the untracked synthetic fixture
+`docs/research/competitive/2026-08/fixtures/ibkr-transaction-history-header-data-multicurrency.csv`
+(dropped from `8bec7d9`); commit it with this change or CI fails. Open defects
+are listed as `knownBug` entries in the two property files (12 total, 4 found
+by these suites: same-day equal-`created_at` FIFO order, missing-close
+fallback order, three-account transfer pairing order, zero-amount FX row
+blocking — the last is unconfirmed against real exports).
+
 ## 2026-12-04 — YTD import fixes, IBKR transfer pairing, SIVE.ST (released)
 
 Owner authorized push and Pages release; `1bf8db3` served. Owner applied

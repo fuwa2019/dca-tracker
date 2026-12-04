@@ -152,10 +152,23 @@ npm run test:finance
 npm run test:email-reminder
 npm run test:quote-status
 npm run test:share-privacy
+npm run test:properties
+npm run test:portfolio-import
+npm run test:ibkr-ytd
+npm run test:csv-import
+npm run test:schwab
 npm run typecheck
 npm run build
 npm run test:release-budget
 ```
+
+`test:properties` runs the fast-check suites in `scripts/properties/`
+(ledger calculations and broker imports; shared runner in `harness.ts`).
+`PROPERTY_RUNS` sets runs per property (CI uses the default 100; use 10000 for
+a local soak) and a failure prints `PROPERTY_SEED`/`PROPERTY_PATH` to replay
+it. Reproduced defects that are not fixed yet are recorded with `knownBug`:
+the entry passes while the defect still reproduces and fails once it is fixed,
+so a fix must move it into a `property`.
 
 `test:release-budget` runs after `npm run build` and gates the first-load
 transfer weight of `dist/` against `docs/release/performance-budget.json`. It is

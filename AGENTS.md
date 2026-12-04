@@ -59,6 +59,11 @@ npm run test:finance
 npm run test:email-reminder
 npm run test:quote-status
 npm run test:share-privacy
+npm run test:properties
+npm run test:portfolio-import
+npm run test:ibkr-ytd
+npm run test:csv-import
+npm run test:schwab
 npm run typecheck
 npm run build
 npm run test:release-budget

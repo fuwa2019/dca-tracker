@@ -34,7 +34,8 @@
     "test:symbols": "node scripts/verify-tracked-symbols.mjs",
     "content:day": "node scripts/generate-x-content-day.mjs",
     "content:analyze": "node scripts/analyze-x-analytics-csv.mjs",
-    "test:stress": "node scripts/generate-30y-fixtures.mjs && node scripts/verify-30y-stress.mjs"
+    "test:stress": "node scripts/generate-30y-fixtures.mjs && node scripts/verify-30y-stress.mjs",
+    "test:properties": "node --experimental-strip-types scripts/properties/ledger.properties.ts && node --experimental-strip-types scripts/properties/import.properties.ts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.2",
@@ -71,6 +72,7 @@
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",
     "autoprefixer": "^10.4.20",
+    "fast-check": "^4.11.0",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",

@@ -1,0 +1,490 @@
+// Property tests for the pure ledger calculations: holdings (position.ts) and
+// the unified cash-flow series (portfolioLedger.ts).
+//
+//   node --experimental-strip-types scripts/properties/ledger.properties.ts
+//
+// Each property cites the commit that fixed the bug it guards, or states the
+// invariant it proves. Open defects are recorded with `knownBug` on a
+// reproduced counterexample.
+import { describe, property, example, knownBug, fc, finish } from './harness.ts';
+import {
+  buildLedger,
+  buildLedgerSeries,
+  ledgerCashBalance,
+  solveXirr,
+  summarizeLedgerWindow,
+  tradeShareBalances,
+  type LedgerCashflowRow,
+  type LedgerSeries,
+  type LedgerTransactionRow,
+  type PriceSeries,
+} from '../../src/lib/calc/portfolioLedger.ts';
+import { aggregatePositions, unrealizedPL, type Position, type TxnRow } from '../../src/lib/calc/position.ts';
+
+// ---------------------------------------------------------------------------
+// Generators
+// ---------------------------------------------------------------------------
+
+const TICKERS = ['AAA', 'BBB', 'CCC'] as const;
+const BASE = Date.UTC(2026, 0, 1);
+const dayStr = (day: number) => new Date(BASE + day * 86_400_000).toISOString().slice(0, 10);
+
+type Row = TxnRow & LedgerTransactionRow;
+
+interface Scenario {
+  rows: Row[];
+  cashflows: LedgerCashflowRow[];
+  closes: PriceSeries;
+  /** Price table as plain data, so variants can rebuild it. */
+  priceTable: Record<string, Record<string, number>>;
+  lastDay: number;
+}
+
+const rawOp = fc.record({
+  day: fc.integer({ min: 0, max: 364 }),
+  ticker: fc.integer({ min: 0, max: TICKERS.length - 1 }),
+  side: fc.constantFrom('buy', 'buy', 'sell') as fc.Arbitrary<'buy' | 'sell'>,
+  // DB: shares numeric(14,6) > 0, price numeric(14,4) > 0, fees_usd numeric(14,2).
+  milli: fc.integer({ min: 1, max: 20_000 }),
+  sellFraction: fc.double({ min: 0.05, max: 1, noNaN: true }),
+  priceCents: fc.integer({ min: 100, max: 50_000 }),
+  feeCents: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 500 })),
+  settled: fc.boolean(),
+});
+
+const rawFlow = fc.record({
+  day: fc.integer({ min: 0, max: 364 }),
+  kind: fc.constantFrom('broker_deposit', 'broker_deposit', 'broker_withdrawal', 'dividend', 'fee', 'tax'),
+  cents: fc.integer({ min: 1, max: 2_000_000 }),
+});
+
+const rawPrice = fc.record({
+  day: fc.integer({ min: 0, max: 364 }),
+  ticker: fc.integer({ min: 0, max: TICKERS.length - 1 }),
+  priceCents: fc.integer({ min: 100, max: 50_000 }),
+});
+
+interface BuildOptions {
+  /** Every trade and close of a ticker uses this one price; fees are 0. */
+  constantPrice?: boolean;
+  /** Append sells that close every position the day after the last trade. */
+  closeOut?: boolean;
+  /** Keep only external flows (no dividends/fees/taxes). */
+  externalOnly?: boolean;
+}
+
+function build(
+  ops: any[],
+  flows: any[],
+  prices: any[],
+  opts: BuildOptions = {},
+): Scenario {
+  const constPx = TICKERS.map((_, i) => (1 + i) * 37.25);
+  const sorted = [...ops].sort((a, b) => a.day - b.day || (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1));
+  // Holdings in integer thousandths so "never oversold" is exact. Sells are
+  // processed after the day's buys, matching the DB trigger (0015) plus
+  // f684cf0: a sell is covered by everything bought up to the end of its day.
+  const held = TICKERS.map(() => 0);
+  const rows: Row[] = [];
+  let seq = 0;
+  const makeRow = (day: number, ti: number, side: 'buy' | 'sell', milli: number, priceCents: number, feeCents: number, settled: boolean): Row => {
+    const shares = milli / 1000;
+    const price = opts.constantPrice ? constPx[ti] : priceCents / 100;
+    const fee = opts.constantPrice ? 0 : feeCents / 100;
+    const notional = shares * price;
+    seq += 1;
+    return {
+      id: `t${seq}`,
+      user_id: 'u',
+      batch_id: null,
+      trade_date: dayStr(day),
+      ticker: TICKERS[ti],
+      side,
+      price,
+      shares,
+      fees_usd: fee,
+      settled_amount_usd: settled ? (side === 'buy' ? -(notional + fee) : notional - fee) : null,
+      source_currency: 'USD',
+      kind: 'dca',
+      note: null,
+      source_description: null,
+      import_source: null,
+      import_key: null,
+      // Distinct per row; see the knownBug below for equal created_at.
+      created_at: `${dayStr(day)}T00:00:00.${String(seq).padStart(3, '0')}Z`,
+    } as Row;
+  };
+  let lastDay = 0;
+  for (const op of sorted) {
+    let milli = op.milli;
+    if (op.side === 'sell') {
+      milli = Math.floor(held[op.ticker] * op.sellFraction);
+      if (milli <= 0) continue;
+      // A sell net of fees must not be negative (no broker books that).
+      held[op.ticker] -= milli;
+    } else {
+      held[op.ticker] += milli;
+    }
+    let feeCents = op.feeCents;
+    if (op.side === 'sell') feeCents = Math.min(feeCents, Math.floor((milli / 1000) * op.priceCents));
+    rows.push(makeRow(op.day, op.ticker, op.side, milli, op.priceCents, feeCents, op.settled));
+    lastDay = Math.max(lastDay, op.day);
+  }
+  if (opts.closeOut) {
+    const closeDay = Math.min(lastDay + 1, 365);
+    TICKERS.forEach((_, ti) => {
+      if (held[ti] > 0) {
+        rows.push(makeRow(closeDay, ti, 'sell', held[ti], 12_345 + ti, 0, false));
+        held[ti] = 0;
+      }
+    });
+    lastDay = closeDay;
+  }
+
+  const cashflows: LedgerCashflowRow[] = [];
+  for (const f of flows) {
+    if (opts.externalOnly && !['broker_deposit', 'broker_withdrawal'].includes(f.kind)) continue;
+    const sign = f.kind === 'broker_deposit' || f.kind === 'dividend' ? 1 : -1;
+    const cents = f.kind === 'broker_deposit' || f.kind === 'broker_withdrawal' ? f.cents : Math.min(f.cents, 50_000);
+    cashflows.push({ id: `c${cashflows.length}`, cashflow_kind: f.kind, effective_date: dayStr(f.day), usd_amount: (sign * cents) / 100 });
+  }
+
+  const priceTable: Record<string, Record<string, number>> = {};
+  for (const p of prices) {
+    const tk = TICKERS[p.ticker];
+    (priceTable[tk] ??= {})[dayStr(p.day)] = opts.constantPrice ? constPx[p.ticker] : p.priceCents / 100;
+  }
+  return { rows, cashflows, closes: toCloses(priceTable), priceTable, lastDay };
+}
+
+function toCloses(table: Record<string, Record<string, number>>): PriceSeries {
+  return new Map(Object.entries(table).map(([tk, byDay]) => [tk, new Map(Object.entries(byDay))]));
+}
+
+const opsArb = fc.array(rawOp, { minLength: 1, maxLength: 30 });
+const flowsArb = fc.array(rawFlow, { maxLength: 8 });
+const pricesArb = fc.array(rawPrice, { maxLength: 40 });
+const scenarioArb = (opts: BuildOptions = {}) =>
+  fc.tuple(opsArb, flowsArb, pricesArb).map(([o, f, p]) => build(o, f, p, opts));
+/** A permutation key per row, to reorder rows deterministically and shrinkably. */
+const permArb = fc.array(fc.integer(), { minLength: 40, maxLength: 40 });
+const permute = <T>(items: T[], keys: number[]) =>
+  items.map((item, i) => ({ item, k: keys[i % keys.length], i })).sort((a, b) => a.k - b.k || b.i - a.i).map((x) => x.item);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const close = (a: number, b: number, rel = 1e-9, abs = 1e-9) => Math.abs(a - b) <= abs + rel * Math.max(Math.abs(a), Math.abs(b));
+const byTicker = (ps: Position[]) => new Map(ps.map((p) => [p.ticker, p]));
+const series = (s: Scenario, rows: Row[] = s.rows, cashflows = s.cashflows) =>
+  buildLedgerSeries({ ledger: buildLedger(rows, cashflows), closes: s.closes });
+
+function positionsEqual(a: Position[], b: Position[]): boolean {
+  const ma = byTicker(a);
+  const mb = byTicker(b);
+  if (ma.size !== mb.size) return false;
+  for (const [tk, p] of ma) {
+    const q = mb.get(tk);
+    if (!q) return false;
+    for (const key of ['shares', 'avgCost', 'fifoCost', 'realizedUsd', 'totalBoughtUsd', 'buyCount'] as const) {
+      if (!close(p[key], q[key], 1e-9, 1e-7)) return false;
+    }
+  }
+  return true;
+}
+
+/** Reference FIFO, written independently of position.ts. */
+function referenceFifo(rows: Row[]) {
+  const out = new Map<string, { lots: Array<{ sh: number; unit: number }>; realized: number; net: number }>();
+  const ordered = [...rows].sort((a, b) =>
+    a.trade_date.localeCompare(b.trade_date) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.created_at.localeCompare(b.created_at));
+  for (const r of ordered) {
+    const tk = r.ticker.trim().toUpperCase();
+    const st = out.get(tk) ?? { lots: [], realized: 0, net: 0 };
+    out.set(tk, st);
+    const settled = r.settled_amount_usd;
+    const fee = Number(r.fees_usd) || 0;
+    if (r.side === 'buy') {
+      const cost = settled != null && settled < 0 ? -settled : r.shares * r.price + fee;
+      st.lots.push({ sh: r.shares, unit: cost / r.shares });
+      st.net += r.shares;
+    } else {
+      const proceeds = settled != null && settled > 0 ? settled : r.shares * r.price - fee;
+      let left = r.shares;
+      while (left > 1e-9 && st.lots.length) {
+        const lot = st.lots[0];
+        const take = Math.min(left, lot.sh);
+        st.realized += take * (proceeds / r.shares - lot.unit);
+        lot.sh -= take;
+        left -= take;
+        if (lot.sh <= 1e-9) st.lots.shift();
+      }
+      st.net -= r.shares;
+    }
+  }
+  return out;
+}
+
+function cashSum(rows: Row[], side: 'buy' | 'sell') {
+  return rows
+    .filter((r) => r.side === side)
+    .reduce((sum, r) => {
+      const fee = Number(r.fees_usd) || 0;
+      const s = r.settled_amount_usd;
+      if (side === 'buy') return sum + (s != null && s < 0 ? -s : r.shares * r.price + fee);
+      return sum + (s != null && s > 0 ? s : r.shares * r.price - fee);
+    }, 0);
+}
+
+// ---------------------------------------------------------------------------
+// P-holdings conservation
+// ---------------------------------------------------------------------------
+
+describe('holdings conservation (position.ts)');
+
+property('aggregatePositions shares == tradeShareBalances == series share balance (f684cf0)', [scenarioArb()], (s) => {
+  const positions = byTicker(aggregatePositions(s.rows));
+  const ledger = buildLedger(s.rows, s.cashflows);
+  const { shares, oversells } = tradeShareBalances(ledger.trades);
+  if (oversells.length > 0) return false;
+  for (const tk of new Set([...positions.keys(), ...shares.keys()])) {
+    const a = positions.get(tk)?.shares ?? 0;
+    const b = shares.get(tk) ?? 0;
+    if (!close(a, b, 1e-9, 1e-6)) return false;
+  }
+  return true;
+});
+
+property('row order (incl. same-day, distinct created_at) does not change aggregatePositions (f684cf0)', [scenarioArb(), permArb], (s, keys) =>
+  positionsEqual(aggregatePositions(s.rows), aggregatePositions(permute(s.rows, keys))));
+
+// Both aggregatePositions (normalizeSymbol) and buildLedger trim + uppercase
+// the ticker, so case/whitespace variants must merge into one position.
+property('ticker case/whitespace variants do not split positions (9f1233f)', [scenarioArb(), fc.array(fc.constantFrom('lower', 'pad', 'same', 'mixed'), { minLength: 40, maxLength: 40 })], (s, styles) => {
+  const varied = s.rows.map((r, i) => {
+    const style = styles[i % styles.length];
+    const t = r.ticker;
+    const ticker = style === 'lower' ? t.toLowerCase() : style === 'pad' ? ` ${t} ` : style === 'mixed' ? t[0] + t.slice(1).toLowerCase() : t;
+    return { ...r, ticker };
+  });
+  if (!positionsEqual(aggregatePositions(s.rows), aggregatePositions(varied))) return false;
+  const a = series(s);
+  const b = series(s, varied);
+  return a.points.length === b.points.length && a.points.every((p, i) => close(p.navUsd, b.points[i].navUsd, 1e-12, 1e-9));
+});
+
+property('FIFO remaining lots == shares >= 0 and match a reference FIFO (95274ea)', [scenarioArb()], (s) => {
+  const ref = referenceFifo(s.rows);
+  for (const p of aggregatePositions(s.rows)) {
+    const r = ref.get(p.ticker)!;
+    const lotShares = r.lots.reduce((a, l) => a + l.sh, 0);
+    const lotCost = r.lots.reduce((a, l) => a + l.sh * l.unit, 0);
+    if (p.shares < -1e-9) return false;
+    if (!close(p.shares, lotShares, 1e-9, 1e-7) || !close(p.shares, r.net, 1e-9, 1e-6)) return false;
+    if (!close(p.fifoCost * p.shares, lotCost, 1e-9, 1e-6)) return false;
+    if (!close(p.realizedUsd, r.realized, 1e-9, 1e-6)) return false;
+  }
+  return true;
+});
+
+property('fully closed out: realized == Σ sell net proceeds − Σ buy cost (395400e)', [scenarioArb({ closeOut: true })], (s) => {
+  for (const p of aggregatePositions(s.rows)) {
+    const mine = s.rows.filter((r) => r.ticker === p.ticker);
+    if (Math.abs(p.shares) > 1e-9) return false;
+    if (!close(p.realizedUsd, cashSum(mine, 'sell') - cashSum(mine, 'buy'), 1e-9, 1e-6)) return false;
+  }
+  return true;
+});
+
+// ---------------------------------------------------------------------------
+// P-return neutrality / ledger bridges (buildLedgerSeries)
+// ---------------------------------------------------------------------------
+
+describe('return neutrality and ledger bridges (portfolioLedger.ts)');
+
+property('constant prices, no fees/income: cumulative TWR stays 0 (57ade32)', [scenarioArb({ constantPrice: true, externalOnly: true })], (s) =>
+  series(s).points.every((p) => Math.abs(p.cumulativeTwr) < 1e-9));
+
+property('scaling every amount and share count by k>0 leaves TWR unchanged', [scenarioArb(), fc.double({ min: 0.1, max: 100, noNaN: true })], (s, k) => {
+  const scaled = s.rows.map((r) => ({
+    ...r,
+    shares: r.shares * k,
+    fees_usd: r.fees_usd * k,
+    settled_amount_usd: r.settled_amount_usd == null ? null : r.settled_amount_usd * k,
+  }));
+  const flows = s.cashflows.map((c) => ({ ...c, usd_amount: Number(c.usd_amount) * k }));
+  const sa = series(s);
+  // Scale invariance holds only away from a zero NAV: the TWR step skips a day
+  // when its denominator is <= 1e-9 (an absolute threshold), so a ledger whose
+  // NAV is exactly 0 by construction (e.g. deposit 500, tax -500, buy with
+  // cash it does not have) flips on float residue under scaling. Those days are
+  // already flagged by unfunded_period/negative_cash; exclude them here.
+  fc.pre(!sa.warnings.some((w) => w.code === 'unfunded_period' || w.code === 'negative_cash'));
+  const a = sa.points;
+  const b = series(s, scaled, flows).points;
+  if (a.length !== b.length) return false;
+  return a.every((p, i) => close(1 + p.cumulativeTwr, 1 + b[i].cumulativeTwr, 1e-7, 1e-9));
+});
+
+const lastNavBridge = (sr: LedgerSeries, from: number) => {
+  const pts = sr.points;
+  const startNav = from > 0 ? pts[from - 1].navUsd : 0;
+  let flow = 0;
+  let pnl = 0;
+  for (const p of pts.slice(from)) {
+    flow += p.externalInflowUsd - p.externalOutflowUsd;
+    pnl += p.dailyPnlUsd;
+  }
+  return { startNav, flow, pnl, endNav: pts[pts.length - 1].navUsd };
+};
+
+property('NAV bridge: last nav == start nav + net external flow + Σ daily P&L (any window)', [scenarioArb(), fc.nat()], (s, pick) => {
+  const sr = series(s);
+  if (sr.points.length === 0) return true;
+  const from = pick % sr.points.length;
+  const { startNav, flow, pnl, endNav } = lastNavBridge(sr, from);
+  const scale = Math.max(1, Math.abs(startNav), Math.abs(flow), Math.abs(pnl), Math.abs(endNav));
+  if (Math.abs(endNav - (startNav + flow + pnl)) > 1e-6 * scale) return false;
+  const w = summarizeLedgerWindow(sr, sr.points[from].date)!;
+  return Math.abs(w.identityGapUsd) <= 1e-6 * scale;
+});
+
+property('ledgerCashBalance(ledger) == final point cash', [scenarioArb()], (s) => {
+  const ledger = buildLedger(s.rows, s.cashflows);
+  const sr = buildLedgerSeries({ ledger, closes: s.closes });
+  // A ledger with no trades or flows has no points; its cash is 0.
+  return close(ledgerCashBalance(ledger), sr.points.at(-1)?.cashUsd ?? 0, 1e-9, 1e-6);
+});
+
+property('cumulative TWR factor is finite and > 0 for positive price paths (826d9b1)', [scenarioArb()], (s) =>
+  series(s).points.every((p) => Number.isFinite(p.cumulativeTwr) && 1 + p.cumulativeTwr > 0));
+
+// Every ticker gets a close on its first trade date, so valuation never falls
+// back to the last trade price: that fallback is order-dependent (knownBug below).
+property('explicit-flow ledgers with closes: row order does not change the series', [scenarioArb(), permArb], (s, keys) => {
+  const flows = [{ cashflow_kind: 'broker_deposit', effective_date: dayStr(0), usd_amount: 1 }, ...s.cashflows];
+  const table = structuredClone(s.priceTable);
+  for (const r of s.rows) {
+    const byDay = (table[r.ticker] ??= {});
+    const first = Object.keys(byDay).sort()[0];
+    if (first === undefined || first > r.trade_date) byDay[r.trade_date] = r.price;
+  }
+  const priced = { ...s, closes: toCloses(table) };
+  const a = series(priced, s.rows, flows).points;
+  const b = series(priced, permute(s.rows, keys), permute(flows, keys)).points;
+  return a.length === b.length && a.every((p, i) =>
+    close(p.navUsd, b[i].navUsd, 1e-12, 1e-8) && close(p.cumulativeTwr, b[i].cumulativeTwr, 1e-9, 1e-9));
+});
+
+// TWR skips a day whose return is <= -100% (portfolioLedger.ts:510-522). With
+// positive prices and non-negative holdings that needs cash < 0, which raises
+// `negative_cash`, so the skip is not silent in that case. The remaining gap is
+// an exact -100% day (cash and holdings both 0, e.g. a fee consumes the whole
+// NAV): there the day is dropped with no warning. Whether TWR should then read
+// -100% or warn is a product decision, so it is noted here, not a knownBug.
+property('a funded day whose return is dropped is flagged by a negative_cash warning', [scenarioArb()], (s) => {
+  const sr = series(s);
+  let prevNav = 0;
+  for (const p of sr.points) {
+    const denom = prevNav + p.externalInflowUsd;
+    if (denom > 1e-9 && p.dailyReturn === null && p.navUsd + p.externalOutflowUsd < -0.01) {
+      if (!sr.warnings.some((w) => w.code === 'negative_cash')) return false;
+    }
+    prevNav = p.navUsd;
+  }
+  return true;
+});
+
+example('fixed: same-day sell listed before its buy keeps the holding (f684cf0)', () => {
+  const rows = [
+    { trade_date: '2026-01-02', ticker: 'A', side: 'sell', shares: 1, price: 10, fees_usd: 0, settled_amount_usd: null, created_at: '2026-01-01T00:00:00Z' },
+    { trade_date: '2026-01-02', ticker: 'A', side: 'buy', shares: 2, price: 10, fees_usd: 0, settled_amount_usd: null, created_at: '2026-01-02T00:00:00Z' },
+  ] as unknown as TxnRow[];
+  return aggregatePositions(rows)[0].shares === 1;
+});
+
+// ---------------------------------------------------------------------------
+// Known open bugs
+// ---------------------------------------------------------------------------
+
+describe('known open bugs');
+
+const tx = (trade_date: string, ticker: string, side: 'buy' | 'sell', shares: number, price: number, created_at = `${trade_date}T00:00:00Z`) =>
+  ({ trade_date, ticker, side, shares, price, fees_usd: 0, settled_amount_usd: null, source_currency: 'USD', created_at }) as unknown as Row;
+
+knownBug(
+  'realized (always FIFO) + unrealized (avg basis) == total P&L',
+  'position.ts:14 realizedUsd is FIFO regardless of basis',
+  { rows: [tx('2026-01-02', 'A', 'buy', 1, 10), tx('2026-01-03', 'A', 'buy', 1, 20), tx('2026-01-04', 'A', 'sell', 1, 20)], price: 20 },
+  ({ rows, price }) => {
+    const p = aggregatePositions(rows)[0];
+    const total = cashSum(rows, 'sell') + p.shares * price - cashSum(rows, 'buy'); // 20 + 20 - 30 = 10
+    // Currently realized 10 + avg-unrealized 5 = 15.
+    return close(p.realizedUsd + unrealizedPL(p, price, 'avg').unrealizedUsd, total);
+  },
+);
+
+knownBug(
+  'inferred funding does not depend on same-day trade order',
+  'portfolioLedger.ts:231-252 inferTradeFunding walks trades in input order',
+  {
+    // Day 2: sell A then buy B nets to zero, so only the first buy needs funding.
+    buyFirst: [tx('2026-01-02', 'A', 'buy', 1, 100), tx('2026-01-05', 'B', 'buy', 1, 100), tx('2026-01-05', 'A', 'sell', 1, 100)],
+    sellFirst: [tx('2026-01-02', 'A', 'buy', 1, 100), tx('2026-01-05', 'A', 'sell', 1, 100), tx('2026-01-05', 'B', 'buy', 1, 100)],
+  },
+  ({ buyFirst, sellFirst }) => {
+    const inferred = (rows: Row[]) => buildLedger(rows, []).cash.filter((e) => e.inferred).reduce((a, e) => a + e.amountUsd, 0);
+    return close(inferred(buyFirst), inferred(sellFirst)); // currently 200 vs 100
+  },
+);
+
+knownBug(
+  'solveXirr finds a root when one exists (multiple sign changes)',
+  'portfolioLedger.ts:770 bracket [-0.9999, hi] has equal-sign ends',
+  [-100, 230, -132, 0.0001].map((amount, y) => ({ amount, when: new Date(Date.UTC(2020 + y, 0, 1)) })),
+  (events) => {
+    // NPV(0.0999) < 0 < NPV(0.15): a root ~0.1034 exists, yet the solver returns null.
+    const rate = solveXirr(events);
+    if (rate === null) return false;
+    const t0 = events[0].when.getTime();
+    const npv = events.reduce((a, e) => a + e.amount / Math.pow(1 + rate, (e.when.getTime() - t0) / 86_400_000 / 365), 0);
+    return Math.abs(npv) < 1e-6;
+  },
+);
+
+// NEW (found while writing these properties): same-day buys that share one
+// created_at are FIFO-ordered by input order. Import RPCs (0043, 0050) insert
+// a whole batch in one transaction, so every row gets the same now(), and
+// usePortfolio orders by trade_date, created_at only, leaving the tie order to
+// Postgres. Realized P&L and FIFO cost can then change between loads.
+knownBug(
+  'same-day buys with equal created_at: FIFO result independent of row order',
+  'position.ts:45-48 sort has no tiebreak past created_at',
+  {
+    a: [tx('2026-01-02', 'A', 'buy', 1, 10), tx('2026-01-02', 'A', 'buy', 1, 20), tx('2026-01-03', 'A', 'sell', 1, 15)],
+    b: [tx('2026-01-02', 'A', 'buy', 1, 20), tx('2026-01-02', 'A', 'buy', 1, 10), tx('2026-01-03', 'A', 'sell', 1, 15)],
+  },
+  ({ a, b }) => positionsEqual(aggregatePositions(a), aggregatePositions(b)), // realized +5 vs -5
+);
+
+// NEW (found by the row-order property above): with no close yet, a holding
+// is valued at the last trade's price, found by scanning trades in input order
+// (portfolioLedger.ts:426). Two same-day buys at different prices therefore
+// value the position differently depending on which row comes last, and the
+// DB returns same-batch rows (equal created_at) in unspecified order.
+knownBug(
+  'missing-close fallback price does not depend on same-day row order',
+  'portfolioLedger.ts:426 priceFor reverse().find over input-ordered trades',
+  {
+    a: [tx('2026-01-01', 'AAA', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1.01)],
+    b: [tx('2026-01-01', 'AAA', 'buy', 1, 1), tx('2026-01-07', 'BBB', 'buy', 1, 1.01), tx('2026-01-07', 'BBB', 'buy', 1, 1)],
+  },
+  ({ a, b }) => {
+    const flows = [{ cashflow_kind: 'broker_deposit', effective_date: '2026-01-01', usd_amount: 10 }];
+    const nav = (rows: Row[]) => buildLedgerSeries({ ledger: buildLedger(rows, flows), closes: new Map() }).points.at(-1)!.navUsd;
+    return close(nav(a), nav(b)); // currently 10.01 vs 9.99
+  },
+);
+
+finish();

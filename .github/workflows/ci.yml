@@ -39,6 +39,21 @@ jobs:
       - name: Public share privacy
         run: npm run test:share-privacy
 
+      - name: Property tests
+        run: npm run test:properties
+
+      - name: Import adapters
+        run: npm run test:portfolio-import
+
+      - name: IBKR YTD import
+        run: npm run test:ibkr-ytd
+
+      - name: Schwab CSV import
+        run: npm run test:csv-import
+
+      - name: Schwab market data
+        run: npm run test:schwab
+
       - name: Typecheck
         run: npm run typecheck
 
