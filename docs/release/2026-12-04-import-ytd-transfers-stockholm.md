@@ -72,4 +72,6 @@ passed. The owner's real Schwab and IBKR YTD exports were audited locally
   `_clear_cashflow_import_identity_on_edit` trigger: SEK, SE-ISIN and
   held-as-.ST rows renamed, US/HK/deposit rows untouched, keys and
   descriptions kept, second run a no-op.
-- Pending: the owner applies 0062 in the Supabase SQL editor.
+- Migration 0062 applied by the owner in the Supabase SQL editor on
+  2026-12-04 (not run by this session); `set_config` result, no error. The
+  owner's check query found no SIVE dividend or tax rows, as expected.
