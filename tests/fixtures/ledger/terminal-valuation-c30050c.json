@@ -1,0 +1,2606 @@
+{
+  "baselineCommit": "c30050c",
+  "cases": [
+    {
+      "name": "explicit cash, adjusted benchmark, weekend events and excluded manual transfer",
+      "transactions": [
+        {
+          "id": "t1",
+          "trade_date": "2026-01-02",
+          "created_at": "2026-01-02T10:00:00Z",
+          "ticker": "AAA",
+          "side": "buy",
+          "shares": 4,
+          "price": 70.5,
+          "fees_usd": 0.21
+        },
+        {
+          "id": "t2",
+          "trade_date": "2026-01-03",
+          "created_at": "2026-01-03T10:00:00Z",
+          "ticker": "BBB",
+          "side": "buy",
+          "shares": 2,
+          "price": 38.25
+        },
+        {
+          "id": "t3",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "AAA",
+          "side": "sell",
+          "shares": 1,
+          "price": 73.41
+        }
+      ],
+      "cashflows": [
+        {
+          "id": "c1",
+          "effective_date": "2026-01-02",
+          "cashflow_kind": "broker_deposit",
+          "usd_amount": 500
+        },
+        {
+          "id": "c2",
+          "effective_date": "2026-01-02",
+          "cashflow_kind": "fx_transfer",
+          "usd_amount": 500,
+          "cny_amount": 3500
+        },
+        {
+          "id": "c3",
+          "effective_date": "2026-01-03",
+          "cashflow_kind": "dividend",
+          "usd_amount": 1.24
+        },
+        {
+          "id": "c4",
+          "effective_date": "2026-01-05",
+          "cashflow_kind": "broker_withdrawal",
+          "usd_amount": -50
+        }
+      ],
+      "closes": [
+        [
+          "AAA",
+          [
+            [
+              "2026-01-02",
+              70.5
+            ],
+            [
+              "2026-01-05",
+              73.6
+            ],
+            [
+              "2026-01-06",
+              71.92
+            ]
+          ]
+        ],
+        [
+          "BBB",
+          [
+            [
+              "2026-01-05",
+              39
+            ],
+            [
+              "2026-01-06",
+              40.13
+            ]
+          ]
+        ]
+      ],
+      "benchmark": [
+        [
+          "2026-01-02",
+          120
+        ],
+        [
+          "2026-01-05",
+          121
+        ],
+        [
+          "2026-01-06",
+          121.3
+        ]
+      ],
+      "asOfDate": "2026-01-06",
+      "quotes": [
+        {
+          "live": {},
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 499.79,
+                  "cashUsd": 217.79000000000002,
+                  "marketValueUsd": 282,
+                  "externalInflowUsd": 500,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 500,
+                  "dailyPnlUsd": -0.20999999999997954,
+                  "pnlUsd": -0.20999999999997954,
+                  "dailyReturn": -0.00041999999999997595,
+                  "cumulativeTwr": -0.00041999999999997595,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 4,
+                      "cashUsd": -282.21,
+                      "currency": "USD",
+                      "nativePrice": 70.5,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 464.74,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 298.79999999999995,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 50,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": 14.949999999999989,
+                  "pnlUsd": 14.740000000000009,
+                  "dailyReturn": 0.02991256327657621,
+                  "cumulativeTwr": 0.029480000000000173,
+                  "benchmarkCumulative": 0.008333333333333304,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-03T10:00:00Z",
+                      "date": "2026-01-03",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -76.5,
+                      "currency": "USD",
+                      "nativePrice": 38.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 1,
+                      "cashUsd": 73.41,
+                      "currency": "USD",
+                      "nativePrice": 73.41,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 461.96000000000004,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 296.02,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": -2.7799999999999727,
+                  "pnlUsd": 11.960000000000036,
+                  "dailyReturn": -0.005981839308000114,
+                  "cumulativeTwr": 0.02332181606920014,
+                  "benchmarkCumulative": 0.01083333333333325,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 461.96000000000004,
+              "cashUsd": 165.94000000000003,
+              "marketValueUsd": 296.02,
+              "totalInflowUsd": 500,
+              "totalOutflowUsd": 50,
+              "netInvestedUsd": 450,
+              "totalReturnUsd": 11.960000000000036,
+              "totalReturnOnInvested": 0.02657777777777786,
+              "twr": 0.02332181606920014,
+              "twrAnnualized": null,
+              "xirr": 8.126102926934461,
+              "benchmarkReturn": 0.01083333333333325,
+              "excessReturn": 0.012354640793932559,
+              "incomeUsd": 1.24,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "AAA",
+                74.11
+              ]
+            ],
+            "latestBenchmark": 122.13
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 499.79,
+                  "cashUsd": 217.79000000000002,
+                  "marketValueUsd": 282,
+                  "externalInflowUsd": 500,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 500,
+                  "dailyPnlUsd": -0.20999999999997954,
+                  "pnlUsd": -0.20999999999997954,
+                  "dailyReturn": -0.00041999999999997595,
+                  "cumulativeTwr": -0.00041999999999997595,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 4,
+                      "cashUsd": -282.21,
+                      "currency": "USD",
+                      "nativePrice": 70.5,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 464.74,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 298.79999999999995,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 50,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": 14.949999999999989,
+                  "pnlUsd": 14.740000000000009,
+                  "dailyReturn": 0.02991256327657621,
+                  "cumulativeTwr": 0.029480000000000173,
+                  "benchmarkCumulative": 0.008333333333333304,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-03T10:00:00Z",
+                      "date": "2026-01-03",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -76.5,
+                      "currency": "USD",
+                      "nativePrice": 38.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 1,
+                      "cashUsd": 73.41,
+                      "currency": "USD",
+                      "nativePrice": 73.41,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 468.53,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 302.59,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": 3.7899999999999636,
+                  "pnlUsd": 18.529999999999973,
+                  "dailyReturn": 0.008155097473856232,
+                  "cumulativeTwr": 0.03787550974738574,
+                  "benchmarkCumulative": 0.017749999999999932,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 468.53,
+              "cashUsd": 165.94000000000003,
+              "marketValueUsd": 302.59,
+              "totalInflowUsd": 500,
+              "totalOutflowUsd": 50,
+              "netInvestedUsd": 450,
+              "totalReturnUsd": 18.529999999999973,
+              "totalReturnOnInvested": 0.041177777777777716,
+              "twr": 0.03787550974738574,
+              "twrAnnualized": null,
+              "xirr": 29.0525639395484,
+              "benchmarkReturn": 0.017749999999999932,
+              "excessReturn": 0.019774512156605972,
+              "incomeUsd": 1.24,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                41.16
+              ],
+              [
+                "AAA",
+                72.1
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 499.79,
+                  "cashUsd": 217.79000000000002,
+                  "marketValueUsd": 282,
+                  "externalInflowUsd": 500,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 500,
+                  "dailyPnlUsd": -0.20999999999997954,
+                  "pnlUsd": -0.20999999999997954,
+                  "dailyReturn": -0.00041999999999997595,
+                  "cumulativeTwr": -0.00041999999999997595,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 4,
+                      "cashUsd": -282.21,
+                      "currency": "USD",
+                      "nativePrice": 70.5,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 464.74,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 298.79999999999995,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 50,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": 14.949999999999989,
+                  "pnlUsd": 14.740000000000009,
+                  "dailyReturn": 0.02991256327657621,
+                  "cumulativeTwr": 0.029480000000000173,
+                  "benchmarkCumulative": 0.008333333333333304,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-03T10:00:00Z",
+                      "date": "2026-01-03",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -76.5,
+                      "currency": "USD",
+                      "nativePrice": 38.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 1,
+                      "cashUsd": 73.41,
+                      "currency": "USD",
+                      "nativePrice": 73.41,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 464.56000000000006,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 298.62,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": -0.17999999999994998,
+                  "pnlUsd": 14.56000000000006,
+                  "dailyReturn": -0.0003873133364891146,
+                  "cumulativeTwr": 0.0290812686663513,
+                  "benchmarkCumulative": 0.01083333333333325,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 464.56000000000006,
+              "cashUsd": 165.94000000000003,
+              "marketValueUsd": 298.62,
+              "totalInflowUsd": 500,
+              "totalOutflowUsd": 50,
+              "netInvestedUsd": 450,
+              "totalReturnUsd": 14.56000000000006,
+              "totalReturnOnInvested": 0.032355555555555686,
+              "twr": 0.0290812686663513,
+              "twrAnnualized": null,
+              "xirr": 13.653527170806754,
+              "benchmarkReturn": 0.01083333333333325,
+              "excessReturn": 0.018052368012878572,
+              "incomeUsd": 1.24,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "AAA",
+                0
+              ],
+              [
+                "BBB",
+                -1
+              ]
+            ],
+            "latestBenchmark": 0
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 499.79,
+                  "cashUsd": 217.79000000000002,
+                  "marketValueUsd": 282,
+                  "externalInflowUsd": 500,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 500,
+                  "dailyPnlUsd": -0.20999999999997954,
+                  "pnlUsd": -0.20999999999997954,
+                  "dailyReturn": -0.00041999999999997595,
+                  "cumulativeTwr": -0.00041999999999997595,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 4,
+                      "cashUsd": -282.21,
+                      "currency": "USD",
+                      "nativePrice": 70.5,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 464.74,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 298.79999999999995,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 50,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": 14.949999999999989,
+                  "pnlUsd": 14.740000000000009,
+                  "dailyReturn": 0.02991256327657621,
+                  "cumulativeTwr": 0.029480000000000173,
+                  "benchmarkCumulative": 0.008333333333333304,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-03T10:00:00Z",
+                      "date": "2026-01-03",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -76.5,
+                      "currency": "USD",
+                      "nativePrice": 38.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 1,
+                      "cashUsd": 73.41,
+                      "currency": "USD",
+                      "nativePrice": 73.41,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 461.96000000000004,
+                  "cashUsd": 165.94000000000003,
+                  "marketValueUsd": 296.02,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 450,
+                  "dailyPnlUsd": -2.7799999999999727,
+                  "pnlUsd": 11.960000000000036,
+                  "dailyReturn": -0.005981839308000114,
+                  "cumulativeTwr": 0.02332181606920014,
+                  "benchmarkCumulative": 0.01083333333333325,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 461.96000000000004,
+              "cashUsd": 165.94000000000003,
+              "marketValueUsd": 296.02,
+              "totalInflowUsd": 500,
+              "totalOutflowUsd": 50,
+              "netInvestedUsd": 450,
+              "totalReturnUsd": 11.960000000000036,
+              "totalReturnOnInvested": 0.02657777777777786,
+              "twr": 0.02332181606920014,
+              "twrAnnualized": null,
+              "xirr": 8.126102926934461,
+              "benchmarkReturn": 0.01083333333333325,
+              "excessReturn": 0.012354640793932559,
+              "incomeUsd": 1.24,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "native closes with a sparse daily FX curve and a later trade rate",
+      "transactions": [
+        {
+          "id": "t1",
+          "trade_date": "2026-01-02",
+          "created_at": "2026-01-02T10:00:00Z",
+          "ticker": "AAA",
+          "side": "buy",
+          "shares": 3,
+          "price": 22,
+          "source_currency": "EUR",
+          "source_price": 20,
+          "fx_rate_to_usd": 1.1
+        },
+        {
+          "id": "t2",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "AAA",
+          "side": "buy",
+          "shares": 1.25,
+          "price": 25.2,
+          "source_currency": "EUR",
+          "source_price": 21,
+          "fx_rate_to_usd": 1.2
+        },
+        {
+          "id": "t3",
+          "trade_date": "2026-01-06",
+          "created_at": "2026-01-06T10:00:00Z",
+          "ticker": "BBB",
+          "side": "buy",
+          "shares": 2,
+          "price": 33.1
+        }
+      ],
+      "cashflows": [
+        {
+          "id": "c1",
+          "effective_date": "2026-01-02",
+          "cashflow_kind": "broker_deposit",
+          "usd_amount": 200
+        },
+        {
+          "id": "c2",
+          "effective_date": "2026-01-06",
+          "cashflow_kind": "fx_conversion",
+          "usd_amount": -1.53
+        }
+      ],
+      "closes": [
+        [
+          "AAA",
+          [
+            [
+              "2026-01-02",
+              20
+            ],
+            [
+              "2026-01-05",
+              21.9
+            ],
+            [
+              "2026-01-06",
+              21.6
+            ]
+          ]
+        ],
+        [
+          "BBB",
+          [
+            [
+              "2026-01-06",
+              33
+            ]
+          ]
+        ]
+      ],
+      "fxRates": [
+        [
+          "EUR",
+          [
+            [
+              "2026-01-02",
+              1.08
+            ],
+            [
+              "2026-01-05",
+              1.12
+            ]
+          ]
+        ]
+      ],
+      "quotes": [
+        {
+          "live": {},
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 198.8,
+                  "cashUsd": 134,
+                  "marketValueUsd": 64.80000000000001,
+                  "externalInflowUsd": 200,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -1.1999999999999886,
+                  "pnlUsd": -1.1999999999999886,
+                  "dailyReturn": -0.005999999999999894,
+                  "cumulativeTwr": -0.005999999999999894,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 3,
+                      "cashUsd": -66,
+                      "currency": "EUR",
+                      "nativePrice": 20,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 206.744,
+                  "cashUsd": 102.5,
+                  "marketValueUsd": 104.244,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": 7.943999999999988,
+                  "pnlUsd": 6.744,
+                  "dailyReturn": 0.039959758551307845,
+                  "cumulativeTwr": 0.033720000000000194,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 1.25,
+                      "cashUsd": -31.5,
+                      "currency": "EUR",
+                      "nativePrice": 21,
+                      "fxRateToUsd": 1.2,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 203.586,
+                  "cashUsd": 34.769999999999996,
+                  "marketValueUsd": 168.81600000000003,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -3.157999999999987,
+                  "pnlUsd": 3.5860000000000127,
+                  "dailyReturn": -0.015274929381263735,
+                  "cumulativeTwr": 0.017930000000000224,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-06T10:00:00Z",
+                      "date": "2026-01-06",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -66.2,
+                      "currency": "USD",
+                      "nativePrice": 33.1,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "EUR"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 203.586,
+              "cashUsd": 34.769999999999996,
+              "marketValueUsd": 168.81600000000003,
+              "totalInflowUsd": 200,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 200,
+              "totalReturnUsd": 3.5860000000000127,
+              "totalReturnOnInvested": 0.017930000000000064,
+              "twr": 0.017930000000000224,
+              "twrAnnualized": null,
+              "xirr": 4.0612715971736115,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": -1.53,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "AAA",
+                22.15
+              ],
+              [
+                "BBB",
+                29.34
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 198.8,
+                  "cashUsd": 134,
+                  "marketValueUsd": 64.80000000000001,
+                  "externalInflowUsd": 200,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -1.1999999999999886,
+                  "pnlUsd": -1.1999999999999886,
+                  "dailyReturn": -0.005999999999999894,
+                  "cumulativeTwr": -0.005999999999999894,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 3,
+                      "cashUsd": -66,
+                      "currency": "EUR",
+                      "nativePrice": 20,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 206.744,
+                  "cashUsd": 102.5,
+                  "marketValueUsd": 104.244,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": 7.943999999999988,
+                  "pnlUsd": 6.744,
+                  "dailyReturn": 0.039959758551307845,
+                  "cumulativeTwr": 0.033720000000000194,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 1.25,
+                      "cashUsd": -31.5,
+                      "currency": "EUR",
+                      "nativePrice": 21,
+                      "fxRateToUsd": 1.2,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 198.88400000000001,
+                  "cashUsd": 34.769999999999996,
+                  "marketValueUsd": 164.114,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -7.859999999999985,
+                  "pnlUsd": -1.1159999999999854,
+                  "dailyReturn": -0.03801803196223341,
+                  "cumulativeTwr": -0.005579999999999696,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-06T10:00:00Z",
+                      "date": "2026-01-06",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -66.2,
+                      "currency": "USD",
+                      "nativePrice": 33.1,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "EUR"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 198.88400000000001,
+              "cashUsd": 34.769999999999996,
+              "marketValueUsd": 164.114,
+              "totalInflowUsd": 200,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 200,
+              "totalReturnUsd": -1.1159999999999854,
+              "totalReturnOnInvested": -0.005579999999999927,
+              "twr": -0.005579999999999696,
+              "twrAnnualized": null,
+              "xirr": -0.3998651536446233,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": -1.53,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                33.41
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 198.8,
+                  "cashUsd": 134,
+                  "marketValueUsd": 64.80000000000001,
+                  "externalInflowUsd": 200,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -1.1999999999999886,
+                  "pnlUsd": -1.1999999999999886,
+                  "dailyReturn": -0.005999999999999894,
+                  "cumulativeTwr": -0.005999999999999894,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 3,
+                      "cashUsd": -66,
+                      "currency": "EUR",
+                      "nativePrice": 20,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 206.744,
+                  "cashUsd": 102.5,
+                  "marketValueUsd": 104.244,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": 7.943999999999988,
+                  "pnlUsd": 6.744,
+                  "dailyReturn": 0.039959758551307845,
+                  "cumulativeTwr": 0.033720000000000194,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 1.25,
+                      "cashUsd": -31.5,
+                      "currency": "EUR",
+                      "nativePrice": 21,
+                      "fxRateToUsd": 1.2,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 204.406,
+                  "cashUsd": 34.769999999999996,
+                  "marketValueUsd": 169.63600000000002,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -2.337999999999994,
+                  "pnlUsd": 4.406000000000006,
+                  "dailyReturn": -0.01130867159385518,
+                  "cumulativeTwr": 0.022030000000000216,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-06T10:00:00Z",
+                      "date": "2026-01-06",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -66.2,
+                      "currency": "USD",
+                      "nativePrice": 33.1,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "EUR"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 204.406,
+              "cashUsd": 34.769999999999996,
+              "marketValueUsd": 169.63600000000002,
+              "totalInflowUsd": 200,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 200,
+              "totalReturnUsd": 4.406000000000006,
+              "totalReturnOnInvested": 0.02203000000000003,
+              "twr": 0.022030000000000216,
+              "twrAnnualized": null,
+              "xirr": 6.303945321628666,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": -1.53,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "AAA",
+                0
+              ],
+              [
+                "OTHER",
+                17.5
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 198.8,
+                  "cashUsd": 134,
+                  "marketValueUsd": 64.80000000000001,
+                  "externalInflowUsd": 200,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -1.1999999999999886,
+                  "pnlUsd": -1.1999999999999886,
+                  "dailyReturn": -0.005999999999999894,
+                  "cumulativeTwr": -0.005999999999999894,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 3,
+                      "cashUsd": -66,
+                      "currency": "EUR",
+                      "nativePrice": 20,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 206.744,
+                  "cashUsd": 102.5,
+                  "marketValueUsd": 104.244,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": 7.943999999999988,
+                  "pnlUsd": 6.744,
+                  "dailyReturn": 0.039959758551307845,
+                  "cumulativeTwr": 0.033720000000000194,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 1.25,
+                      "cashUsd": -31.5,
+                      "currency": "EUR",
+                      "nativePrice": 21,
+                      "fxRateToUsd": 1.2,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 203.586,
+                  "cashUsd": 34.769999999999996,
+                  "marketValueUsd": 168.81600000000003,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 200,
+                  "dailyPnlUsd": -3.157999999999987,
+                  "pnlUsd": 3.5860000000000127,
+                  "dailyReturn": -0.015274929381263735,
+                  "cumulativeTwr": 0.017930000000000224,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-06T10:00:00Z",
+                      "date": "2026-01-06",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -66.2,
+                      "currency": "USD",
+                      "nativePrice": 33.1,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "EUR"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 203.586,
+              "cashUsd": 34.769999999999996,
+              "marketValueUsd": 168.81600000000003,
+              "totalInflowUsd": 200,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 200,
+              "totalReturnUsd": 3.5860000000000127,
+              "totalReturnOnInvested": 0.017930000000000064,
+              "twr": 0.017930000000000224,
+              "twrAnnualized": null,
+              "xirr": 4.0612715971736115,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": -1.53,
+              "flowBasis": "explicit"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "terminal missing close, trade FX fallback, and warning recovery as live quotes arrive",
+      "transactions": [
+        {
+          "id": "t1",
+          "trade_date": "2026-01-02",
+          "created_at": "2026-01-02T10:00:00Z",
+          "ticker": "AAA",
+          "side": "buy",
+          "shares": 2,
+          "price": 45
+        },
+        {
+          "id": "t2",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "BBB",
+          "side": "buy",
+          "shares": 2,
+          "price": 11.55,
+          "source_currency": "EUR",
+          "source_price": 10.5,
+          "fx_rate_to_usd": 1.1
+        },
+        {
+          "id": "t3",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "CCC",
+          "side": "buy",
+          "shares": 1,
+          "price": 7.25
+        }
+      ],
+      "cashflows": [
+        {
+          "id": "c1",
+          "effective_date": "2026-01-02",
+          "cashflow_kind": "broker_deposit",
+          "usd_amount": 150
+        }
+      ],
+      "closes": [
+        [
+          "AAA",
+          [
+            [
+              "2026-01-02",
+              45
+            ],
+            [
+              "2026-01-05",
+              45.02
+            ]
+          ]
+        ]
+      ],
+      "benchmark": [
+        [
+          "2026-01-02",
+          101
+        ],
+        [
+          "2026-01-05",
+          103
+        ]
+      ],
+      "quotes": [
+        {
+          "live": {},
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 150,
+                  "cashUsd": 60,
+                  "marketValueUsd": 90,
+                  "externalInflowUsd": 150,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -90,
+                      "currency": "USD",
+                      "nativePrice": 45,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 150.04000000000002,
+                  "cashUsd": 29.65,
+                  "marketValueUsd": 120.39000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 0.040000000000020464,
+                  "pnlUsd": 0.040000000000020464,
+                  "dailyReturn": 0.00026666666666685934,
+                  "cumulativeTwr": 0.00026666666666685934,
+                  "benchmarkCumulative": 0.01980198019801982,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -23.1,
+                      "currency": "EUR",
+                      "nativePrice": 10.5,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "CCC",
+                      "side": "buy",
+                      "shares": 1,
+                      "cashUsd": -7.25,
+                      "currency": "USD",
+                      "nativePrice": 7.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [
+                {
+                  "code": "missing_price",
+                  "ticker": "BBB",
+                  "date": "2026-01-05",
+                  "message": "BBB 自 2026-01-05 起缺少收盘价，暂按最近成交价估值。"
+                },
+                {
+                  "code": "fx_trade_rate",
+                  "ticker": "BBB",
+                  "message": "BBB 以 EUR 计价，缺少每日汇率，按成交时汇率近似折算 USD。"
+                },
+                {
+                  "code": "missing_price",
+                  "ticker": "CCC",
+                  "date": "2026-01-05",
+                  "message": "CCC 自 2026-01-05 起缺少收盘价，暂按最近成交价估值。"
+                }
+              ],
+              "complete": false,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "EUR"
+                ],
+                [
+                  "CCC",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-05",
+              "navUsd": 150.04000000000002,
+              "cashUsd": 29.65,
+              "marketValueUsd": 120.39000000000001,
+              "totalInflowUsd": 150,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 150,
+              "totalReturnUsd": 0.040000000000020464,
+              "totalReturnOnInvested": 0.00026666666666680307,
+              "twr": 0.00026666666666685934,
+              "twrAnnualized": null,
+              "xirr": 0.032972036189957005,
+              "benchmarkReturn": 0.01980198019801982,
+              "excessReturn": -0.019155987055015977,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                11.3
+              ],
+              [
+                "CCC",
+                7.4
+              ]
+            ],
+            "latestBenchmark": 105.2
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 150,
+                  "cashUsd": 60,
+                  "marketValueUsd": 90,
+                  "externalInflowUsd": 150,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -90,
+                      "currency": "USD",
+                      "nativePrice": 45,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 151.95000000000002,
+                  "cashUsd": 29.65,
+                  "marketValueUsd": 122.30000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 1.950000000000017,
+                  "pnlUsd": 1.950000000000017,
+                  "dailyReturn": 0.013000000000000123,
+                  "cumulativeTwr": 0.013000000000000123,
+                  "benchmarkCumulative": 0.04158415841584162,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -23.1,
+                      "currency": "EUR",
+                      "nativePrice": 10.5,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "CCC",
+                      "side": "buy",
+                      "shares": 1,
+                      "cashUsd": -7.25,
+                      "currency": "USD",
+                      "nativePrice": 7.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [
+                {
+                  "code": "fx_trade_rate",
+                  "ticker": "BBB",
+                  "message": "BBB 以 EUR 计价，缺少每日汇率，按成交时汇率近似折算 USD。"
+                }
+              ],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "EUR"
+                ],
+                [
+                  "CCC",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-05",
+              "navUsd": 151.95000000000002,
+              "cashUsd": 29.65,
+              "marketValueUsd": 122.30000000000001,
+              "totalInflowUsd": 150,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 150,
+              "totalReturnUsd": 1.950000000000017,
+              "totalReturnOnInvested": 0.013000000000000114,
+              "twr": 0.013000000000000123,
+              "twrAnnualized": null,
+              "xirr": 3.813738774104679,
+              "benchmarkReturn": 0.04158415841584162,
+              "excessReturn": -0.027442965779467587,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "CCC",
+                7.01
+              ]
+            ],
+            "latestBenchmark": 104
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 150,
+                  "cashUsd": 60,
+                  "marketValueUsd": 90,
+                  "externalInflowUsd": 150,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -90,
+                      "currency": "USD",
+                      "nativePrice": 45,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 149.8,
+                  "cashUsd": 29.65,
+                  "marketValueUsd": 120.15000000000002,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": -0.19999999999998863,
+                  "pnlUsd": -0.19999999999998863,
+                  "dailyReturn": -0.0013333333333332975,
+                  "cumulativeTwr": -0.0013333333333332975,
+                  "benchmarkCumulative": 0.02970297029702973,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -23.1,
+                      "currency": "EUR",
+                      "nativePrice": 10.5,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "CCC",
+                      "side": "buy",
+                      "shares": 1,
+                      "cashUsd": -7.25,
+                      "currency": "USD",
+                      "nativePrice": 7.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [
+                {
+                  "code": "missing_price",
+                  "ticker": "BBB",
+                  "date": "2026-01-05",
+                  "message": "BBB 自 2026-01-05 起缺少收盘价，暂按最近成交价估值。"
+                },
+                {
+                  "code": "fx_trade_rate",
+                  "ticker": "BBB",
+                  "message": "BBB 以 EUR 计价，缺少每日汇率，按成交时汇率近似折算 USD。"
+                }
+              ],
+              "complete": false,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "EUR"
+                ],
+                [
+                  "CCC",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-05",
+              "navUsd": 149.8,
+              "cashUsd": 29.65,
+              "marketValueUsd": 120.15000000000002,
+              "totalInflowUsd": 150,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 150,
+              "totalReturnUsd": -0.19999999999998863,
+              "totalReturnOnInvested": -0.0013333333333332576,
+              "twr": -0.0013333333333332975,
+              "twrAnnualized": null,
+              "xirr": -0.14983979143894255,
+              "benchmarkReturn": 0.02970297029702973,
+              "excessReturn": -0.03014102564102561,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                9.9
+              ],
+              [
+                "CCC",
+                8.2
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 150,
+                  "cashUsd": 60,
+                  "marketValueUsd": 90,
+                  "externalInflowUsd": 150,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": 0,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -90,
+                      "currency": "USD",
+                      "nativePrice": 45,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 149.67000000000002,
+                  "cashUsd": 29.65,
+                  "marketValueUsd": 120.02000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 150,
+                  "dailyPnlUsd": -0.3299999999999841,
+                  "pnlUsd": -0.3299999999999841,
+                  "dailyReturn": -0.0021999999999998687,
+                  "cumulativeTwr": -0.0021999999999998687,
+                  "benchmarkCumulative": 0.01980198019801982,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -23.1,
+                      "currency": "EUR",
+                      "nativePrice": 10.5,
+                      "fxRateToUsd": 1.1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "CCC",
+                      "side": "buy",
+                      "shares": 1,
+                      "cashUsd": -7.25,
+                      "currency": "USD",
+                      "nativePrice": 7.25,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                }
+              ],
+              "warnings": [
+                {
+                  "code": "fx_trade_rate",
+                  "ticker": "BBB",
+                  "message": "BBB 以 EUR 计价，缺少每日汇率，按成交时汇率近似折算 USD。"
+                }
+              ],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "EUR"
+                ],
+                [
+                  "CCC",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-05",
+              "navUsd": 149.67000000000002,
+              "cashUsd": 29.65,
+              "marketValueUsd": 120.02000000000001,
+              "totalInflowUsd": 150,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 150,
+              "totalReturnUsd": -0.3299999999999841,
+              "totalReturnOnInvested": -0.002199999999999894,
+              "twr": -0.0021999999999998687,
+              "twrAnnualized": null,
+              "xirr": -0.23506279427897273,
+              "benchmarkReturn": 0.01980198019801982,
+              "excessReturn": -0.021574757281553336,
+              "incomeUsd": 0,
+              "costsUsd": 0,
+              "fxConversionUsd": 0,
+              "flowBasis": "explicit"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "inferred funding, same-day sale funds a buy and fee, terminal as-of extension",
+      "transactions": [
+        {
+          "id": "t1",
+          "trade_date": "2026-01-02",
+          "created_at": "2026-01-02T10:00:00Z",
+          "ticker": "AAA",
+          "side": "buy",
+          "shares": 2,
+          "price": 50
+        },
+        {
+          "id": "t2",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "AAA",
+          "side": "sell",
+          "shares": 2,
+          "price": 55
+        },
+        {
+          "id": "t3",
+          "trade_date": "2026-01-05",
+          "created_at": "2026-01-05T10:00:00Z",
+          "ticker": "BBB",
+          "side": "buy",
+          "shares": 1.5,
+          "price": 70
+        }
+      ],
+      "cashflows": [
+        {
+          "id": "c1",
+          "effective_date": "2026-01-05",
+          "cashflow_kind": "fee",
+          "usd_amount": -6.67
+        }
+      ],
+      "closes": [
+        [
+          "AAA",
+          [
+            [
+              "2026-01-02",
+              50
+            ],
+            [
+              "2026-01-03",
+              55
+            ]
+          ]
+        ],
+        [
+          "BBB",
+          [
+            [
+              "2026-01-05",
+              70.2
+            ]
+          ]
+        ]
+      ],
+      "asOfDate": "2026-01-06",
+      "quotes": [
+        {
+          "live": {},
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 100,
+                  "cashUsd": 0,
+                  "marketValueUsd": 100,
+                  "externalInflowUsd": 100,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -100,
+                      "currency": "USD",
+                      "nativePrice": 50,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-03",
+                  "navUsd": 110,
+                  "cashUsd": 0,
+                  "marketValueUsd": 110,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 10,
+                  "pnlUsd": 10,
+                  "dailyReturn": 0.10000000000000009,
+                  "cumulativeTwr": 0.10000000000000009,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 1.6700000000000017,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": -6.36999999999999,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": -0.057043073341094264,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 2,
+                      "cashUsd": 110,
+                      "currency": "USD",
+                      "nativePrice": 55,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 1.5,
+                      "cashUsd": -105,
+                      "currency": "USD",
+                      "nativePrice": 70,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 105.30000000000001,
+              "cashUsd": 0,
+              "marketValueUsd": 105.30000000000001,
+              "totalInflowUsd": 101.67,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 101.67,
+              "totalReturnUsd": 3.6300000000000097,
+              "totalReturnOnInvested": 0.035703747418117535,
+              "twr": 0.0372526193247964,
+              "twrAnnualized": null,
+              "xirr": 24.54795594314549,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": -6.67,
+              "fxConversionUsd": 0,
+              "flowBasis": "inferred_from_trades"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                72.1
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 100,
+                  "cashUsd": 0,
+                  "marketValueUsd": 100,
+                  "externalInflowUsd": 100,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -100,
+                      "currency": "USD",
+                      "nativePrice": 50,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-03",
+                  "navUsd": 110,
+                  "cashUsd": 0,
+                  "marketValueUsd": 110,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 10,
+                  "pnlUsd": 10,
+                  "dailyReturn": 0.10000000000000009,
+                  "cumulativeTwr": 0.10000000000000009,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 1.6700000000000017,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": -6.36999999999999,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": -0.057043073341094264,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 2,
+                      "cashUsd": 110,
+                      "currency": "USD",
+                      "nativePrice": 55,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 1.5,
+                      "cashUsd": -105,
+                      "currency": "USD",
+                      "nativePrice": 70,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 108.14999999999999,
+                  "cashUsd": 0,
+                  "marketValueUsd": 108.14999999999999,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": 2.84999999999998,
+                  "pnlUsd": 6.47999999999999,
+                  "dailyReturn": 0.027065527065526895,
+                  "cumulativeTwr": 0.06532640816692026,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 108.14999999999999,
+              "cashUsd": 0,
+              "marketValueUsd": 108.14999999999999,
+              "totalInflowUsd": 101.67,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 101.67,
+              "totalReturnUsd": 6.47999999999999,
+              "totalReturnOnInvested": 0.06373561522573021,
+              "twr": 0.06532640816692026,
+              "twrAnnualized": null,
+              "xirr": 299.8940692634719,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": -6.67,
+              "fxConversionUsd": 0,
+              "flowBasis": "inferred_from_trades"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                68.7
+              ],
+              [
+                "AAA",
+                55.1
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 100,
+                  "cashUsd": 0,
+                  "marketValueUsd": 100,
+                  "externalInflowUsd": 100,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -100,
+                      "currency": "USD",
+                      "nativePrice": 50,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-03",
+                  "navUsd": 110,
+                  "cashUsd": 0,
+                  "marketValueUsd": 110,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 10,
+                  "pnlUsd": 10,
+                  "dailyReturn": 0.10000000000000009,
+                  "cumulativeTwr": 0.10000000000000009,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 1.6700000000000017,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": -6.36999999999999,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": -0.057043073341094264,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 2,
+                      "cashUsd": 110,
+                      "currency": "USD",
+                      "nativePrice": 55,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 1.5,
+                      "cashUsd": -105,
+                      "currency": "USD",
+                      "nativePrice": 70,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 103.05000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 103.05000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": -2.25,
+                  "pnlUsd": 1.3800000000000097,
+                  "dailyReturn": -0.021367521367521403,
+                  "cumulativeTwr": 0.015089101817856276,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 103.05000000000001,
+              "cashUsd": 0,
+              "marketValueUsd": 103.05000000000001,
+              "totalInflowUsd": 101.67,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 101.67,
+              "totalReturnUsd": 1.3800000000000097,
+              "totalReturnOnInvested": 0.013573325464738956,
+              "twr": 0.015089101817856276,
+              "twrAnnualized": null,
+              "xirr": 2.474679342164933,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": -6.67,
+              "fxConversionUsd": 0,
+              "flowBasis": "inferred_from_trades"
+            }
+          }
+        },
+        {
+          "live": {
+            "latestPrices": [
+              [
+                "BBB",
+                0
+              ]
+            ]
+          },
+          "expected": {
+            "series": {
+              "points": [
+                {
+                  "date": "2026-01-02",
+                  "navUsd": 100,
+                  "cashUsd": 0,
+                  "marketValueUsd": 100,
+                  "externalInflowUsd": 100,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 0,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t1",
+                      "createdAt": "2026-01-02T10:00:00Z",
+                      "date": "2026-01-02",
+                      "ticker": "AAA",
+                      "side": "buy",
+                      "shares": 2,
+                      "cashUsd": -100,
+                      "currency": "USD",
+                      "nativePrice": 50,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-03",
+                  "navUsd": 110,
+                  "cashUsd": 0,
+                  "marketValueUsd": 110,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 100,
+                  "dailyPnlUsd": 10,
+                  "pnlUsd": 10,
+                  "dailyReturn": 0.10000000000000009,
+                  "cumulativeTwr": 0.10000000000000009,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                },
+                {
+                  "date": "2026-01-05",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 1.6700000000000017,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": -6.36999999999999,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": -0.057043073341094264,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": [
+                    {
+                      "id": "t2",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "AAA",
+                      "side": "sell",
+                      "shares": 2,
+                      "cashUsd": 110,
+                      "currency": "USD",
+                      "nativePrice": 55,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    },
+                    {
+                      "id": "t3",
+                      "createdAt": "2026-01-05T10:00:00Z",
+                      "date": "2026-01-05",
+                      "ticker": "BBB",
+                      "side": "buy",
+                      "shares": 1.5,
+                      "cashUsd": -105,
+                      "currency": "USD",
+                      "nativePrice": 70,
+                      "fxRateToUsd": 1,
+                      "account": null
+                    }
+                  ]
+                },
+                {
+                  "date": "2026-01-06",
+                  "navUsd": 105.30000000000001,
+                  "cashUsd": 0,
+                  "marketValueUsd": 105.30000000000001,
+                  "externalInflowUsd": 0,
+                  "externalOutflowUsd": 0,
+                  "netInvestedUsd": 101.67,
+                  "dailyPnlUsd": 0,
+                  "pnlUsd": 3.6300000000000097,
+                  "dailyReturn": 0,
+                  "cumulativeTwr": 0.0372526193247964,
+                  "benchmarkCumulative": null,
+                  "trades": []
+                }
+              ],
+              "warnings": [],
+              "complete": true,
+              "minCashUsd": 0,
+              "minCashDate": null,
+              "tickerCurrency": [
+                [
+                  "AAA",
+                  "USD"
+                ],
+                [
+                  "BBB",
+                  "USD"
+                ]
+              ]
+            },
+            "summary": {
+              "startDate": "2026-01-02",
+              "asOf": "2026-01-06",
+              "navUsd": 105.30000000000001,
+              "cashUsd": 0,
+              "marketValueUsd": 105.30000000000001,
+              "totalInflowUsd": 101.67,
+              "totalOutflowUsd": 0,
+              "netInvestedUsd": 101.67,
+              "totalReturnUsd": 3.6300000000000097,
+              "totalReturnOnInvested": 0.035703747418117535,
+              "twr": 0.0372526193247964,
+              "twrAnnualized": null,
+              "xirr": 24.54795594314549,
+              "benchmarkReturn": null,
+              "excessReturn": null,
+              "incomeUsd": 0,
+              "costsUsd": -6.67,
+              "fxConversionUsd": 0,
+              "flowBasis": "inferred_from_trades"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,12 +1,13 @@
 import type { Quote } from '@/lib/quote';
+import type { LedgerTrade } from './calc/portfolioLedger';
 
 /**
  * Foreign listings are quoted in their own currency. Holdings, exposure and
- * day P&L work in USD, at the rate of the ticker's latest trade — the same
- * rate the ledger falls back to when no daily FX series is available.
+ * day P&L use the latest available trade rate, as does terminal ledger
+ * valuation without a daily FX series. Pass the ordered trades from buildLedger.
  */
 export function usdRatesByTicker(
-  trades: ReadonlyArray<{ ticker: string; currency: string; fxRateToUsd: number | null }>,
+  trades: readonly LedgerTrade[],
 ): Map<string, number> {
   const rates = new Map<string, number>();
   for (const trade of trades) {

@@ -7,6 +7,7 @@
 // invariant it proves. Open defects are recorded with `knownBug` on a
 // reproduced counterexample.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, property, example, knownBug, fc, finish } from './harness.ts';
 import {
   buildLedger,
@@ -23,6 +24,8 @@ import {
   type PriceSeries,
 } from '../../src/lib/calc/portfolioLedger.ts';
 import { aggregatePositions, unrealizedPL, type Position, type TxnRow } from '../../src/lib/calc/position.ts';
+import { toUsdQuotes, usdRatesByTicker } from '../../src/lib/usdQuotes.ts';
+import type { Quote } from '../../src/lib/quote.ts';
 
 // ---------------------------------------------------------------------------
 // Generators
@@ -333,6 +336,34 @@ property('scaling every amount and share count by k>0 leaves TWR unchanged', [sc
   return a.every((p, i) => close(1 + p.cumulativeTwr, 1 + b[i].cumulativeTwr, 1e-7, 1e-9));
 });
 
+const depletedCash: LedgerCashflowRow[] = [
+  { id: 'deposit', effective_date: dayStr(0), cashflow_kind: 'broker_deposit', usd_amount: 100 },
+  { id: 'interest', effective_date: dayStr(1), cashflow_kind: 'interest', usd_amount: 10 },
+  { id: 'fee', effective_date: dayStr(2), cashflow_kind: 'fee', usd_amount: -110 },
+];
+
+example('exactly zero NAV skips the total-loss return and emits no warning', () => {
+  const ledger = buildLedger([], depletedCash);
+  const result = buildLedgerSeries({ ledger, closes: new Map() });
+  assert.equal(result.points.at(-1)?.navUsd, 0);
+  assert.deepEqual(result.points.map((point) => point.dailyReturn), [0, 110 / 100 - 1, null]);
+  assert.equal(summarizeLedger(ledger, result).twr, 110 / 100 - 1);
+  assert.deepEqual(result.warnings, []);
+});
+
+example('a new deposit after zero NAV resumes TWR from the previous factor without a warning', () => {
+  const ledger = buildLedger([], [...depletedCash,
+    { id: 'refund', effective_date: dayStr(3), cashflow_kind: 'broker_deposit', usd_amount: 40 },
+    { id: 'new-interest', effective_date: dayStr(4), cashflow_kind: 'interest', usd_amount: 10 },
+  ]);
+  const result = buildLedgerSeries({ ledger, closes: new Map() });
+  assert.deepEqual(result.points.map((point) => point.navUsd), [100, 110, 0, 40, 50]);
+  assert.deepEqual(result.points.map((point) => point.dailyReturn), [0, 110 / 100 - 1, null, 0, 50 / 40 - 1]);
+  assert.equal(result.points[3].cumulativeTwr, 110 / 100 - 1);
+  assert.equal(summarizeLedger(ledger, result).twr, (110 / 100) * (50 / 40) - 1);
+  assert.deepEqual(result.warnings, []);
+});
+
 const lastNavBridge = (sr: LedgerSeries, from: number) => {
   const pts = sr.points;
   const startNav = from > 0 ? pts[from - 1].navUsd : 0;
@@ -419,6 +450,66 @@ describe('same-day ledger order');
 const tx = (trade_date: string, ticker: string, side: 'buy' | 'sell', shares: number, price: number, created_at = `${trade_date}T00:00:00Z`) =>
   ({ trade_date, ticker, side, shares, price, fees_usd: 0, settled_amount_usd: null, source_currency: 'USD', created_at }) as unknown as Row;
 
+example('live foreign holdings and the ledger use the same latest trade FX in either row order', () => {
+  const buys = [
+    { ...tx(dayStr(0), 'AAA', 'buy', 1, 110, `${dayStr(0)}T10:00:00Z`), id: 'early', fx_rate_to_usd: 1.10 },
+    { ...tx(dayStr(0), 'AAA', 'buy', 1, 120, `${dayStr(0)}T11:00:00Z`), id: 'late', fx_rate_to_usd: 1.20 },
+  ].map((row) => ({ ...row, source_currency: 'EUR', source_price: 100, settled_amount_usd: -row.price }));
+  const cashflows = [{ effective_date: dayStr(0), cashflow_kind: 'broker_deposit', usd_amount: 230 }];
+  const quote: Quote = {
+    ticker: 'AAA', currency: 'EUR', price: 100, prevClose: 99, change: 1,
+    changePct: 1 / 99, marketState: null, source: 'yahoo', fetchedAt: `${dayStr(1)}T11:00:00Z`,
+  };
+  const value = (rows: Row[]) => {
+    const ledger = buildLedger(rows, cashflows);
+    const result = buildLedgerSeries({
+      ledger, closes: new Map([['AAA', new Map([[dayStr(0), 99]])]]),
+      asOfDate: dayStr(1), latestPrices: new Map([['AAA', 100]]),
+    });
+    const usdQuote = toUsdQuotes([quote], usdRatesByTicker(ledger.trades)).get('AAA')!;
+    const position = aggregatePositions(rows)[0];
+    const marketValue = unrealizedPL(position, usdQuote.price, 'avg').marketValue;
+    const dailyPnl = position.shares * usdQuote.change!;
+    const last = result.points.at(-1)!;
+    assert.equal(marketValue, last.marketValueUsd);
+    assert.equal(marketValue, 240);
+    assert.equal(dailyPnl, 2.4);
+    assert.ok(close(dailyPnl, last.dailyPnlUsd));
+    assert.deepEqual(ledger.trades.map((trade) => trade.id), ['early', 'late']);
+    return { result, marketValue, dailyPnl };
+  };
+  assert.deepEqual(value(buys), value([...buys].reverse()));
+});
+
+example('same-day fees that exhaust cash give identical series in both ID orders', () => {
+  const opening = { id: 'deposit', effective_date: dayStr(0), cashflow_kind: 'broker_deposit', usd_amount: 10 };
+  const fees = [
+    { id: 'a', effective_date: dayStr(1), cashflow_kind: 'fee', usd_amount: -0.05 },
+    { id: 'b', effective_date: dayStr(1), cashflow_kind: 'fee', usd_amount: -9.95 },
+  ];
+  const seriesFor = (rows: LedgerCashflowRow[]) => buildLedgerSeries({ ledger: buildLedger([], rows), closes: new Map() });
+  const ascending = seriesFor([opening, ...fees]);
+  assert.deepEqual(seriesFor([...fees].reverse().concat(opening)), ascending);
+  assert.equal(ascending.points.at(-1)?.navUsd, 0);
+  assert.equal(ascending.points.at(-1)?.cumulativeTwr, 0);
+});
+
+example('inferred funding uses same-day sale proceeds to pay fees', () => {
+  const open = dayStr(0);
+  const end = dayStr(365);
+  const ledger = buildLedger(
+    [tx(open, 'AAA', 'buy', 1, 100), tx(end, 'AAA', 'sell', 1, 100)],
+    [{ effective_date: end, cashflow_kind: 'fee', usd_amount: -10 }],
+  );
+  const result = buildLedgerSeries({ ledger, closes: new Map([['AAA', new Map([[open, 100], [end, 100]])]]) });
+  const summary = summarizeLedger(ledger, result);
+  assert.equal(ledger.flowBasis, 'inferred_from_trades');
+  assert.equal(ledger.cash.filter((event) => event.inferred).reduce((sum, event) => sum + event.amountUsd, 0), 100);
+  assert.equal(summary.cashUsd, 90);
+  assert.equal(summary.navUsd, 90);
+  assert.equal(summary.twr, 90 / 100 - 1);
+});
+
 const batchAmounts = fc.array(fc.integer({ min: 1, max: 1000 }), { minLength: 2, maxLength: 8 });
 
 property('same-day buys with equal created_at: FIFO matches ID order after any shuffle', [batchAmounts, permArb], (prices, keys) => {
@@ -470,6 +561,46 @@ property('inferred funding: same-day sales fund buys first after any shuffle', [
 // ---------------------------------------------------------------------------
 
 describe('live terminal valuation');
+
+type PriceEntries = [string, number][];
+type GoldenValuation = {
+  name: string;
+  transactions: LedgerTransactionRow[];
+  cashflows: LedgerCashflowRow[];
+  closes: [string, PriceEntries][];
+  benchmark?: PriceEntries;
+  fxRates?: [string, PriceEntries][];
+  asOfDate?: string;
+  quotes: Array<{
+    live: { latestPrices?: PriceEntries; latestBenchmark?: number | null };
+    expected: { series: unknown; summary: unknown };
+  }>;
+};
+
+// Expected series and summaries were generated with the independent full build
+// from `git show c30050c:src/lib/calc/portfolioLedger.ts` in a scratch directory.
+const terminalGolden = JSON.parse(readFileSync(new URL(
+  '../../tests/fixtures/ledger/terminal-valuation-c30050c.json', import.meta.url,
+), 'utf8')) as { cases: GoldenValuation[] };
+const priceSeries = (entries: [string, PriceEntries][]) => new Map(entries.map(([ticker, values]) => [ticker, new Map(values)]));
+
+for (const fixture of terminalGolden.cases) {
+  example(`independent c30050c baseline: ${fixture.name}`, () => {
+    const ledger = buildLedger(fixture.transactions, fixture.cashflows);
+    const revalue = prepareLedgerSeries({
+      ledger,
+      closes: priceSeries(fixture.closes),
+      benchmark: fixture.benchmark && new Map(fixture.benchmark),
+      fxRates: fixture.fxRates && priceSeries(fixture.fxRates),
+      asOfDate: fixture.asOfDate,
+    });
+    for (const [index, { live, expected }] of fixture.quotes.entries()) {
+      const actual = revalue({ ...live, latestPrices: live.latestPrices && new Map(live.latestPrices) });
+      assert.deepEqual({ ...actual, tickerCurrency: [...actual.tickerCurrency] }, expected.series, `series for quote ${index}`);
+      assert.deepEqual(summarizeLedger(ledger, actual), expected.summary, `summary for quote ${index}`);
+    }
+  });
+}
 
 const livePriceArb = fc.oneof(fc.double(), fc.constantFrom(0, -1, NaN, Infinity, -Infinity));
 const latestPricesArb = fc.array(fc.tuple(fc.constantFrom(...TICKERS, 'OTHER'), livePriceArb), { maxLength: 6 });

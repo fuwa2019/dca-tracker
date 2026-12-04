@@ -15,9 +15,10 @@
  *   at the end, so a same-day deposit + buy is neutral.
  * - internal: trades, dividends, interest, taxes, fees and FX conversion P&L
  *   stay inside the portfolio. They change NAV and therefore are return.
- * - inferred: when no funding records exist, same-day sell proceeds and
- *   internal cash credits are available before buys. Only the remaining
- *   cash shortfall is treated as an external deposit.
+ * - inferred: when no funding records exist, settle all same-day credits
+ *   (sell proceeds and positive internal cash) before debits (buys, fees,
+ *   taxes, and other cash costs). Infer only the minimum external deposit
+ *   needed to cover the remaining shortfall.
  * - excluded: manual CNY->USD transfer rows when broker deposits exist. They
  *   describe money before it reached the broker; the broker deposit is the
  *   in-account record, so counting both would double the capital.
@@ -78,7 +79,9 @@ export interface LedgerCashEvent {
 }
 
 export interface Ledger {
+  /** Ascending by date, creation timestamp, then ID. */
   trades: LedgerTrade[];
+  /** Ascending by date, then ID. */
   cash: LedgerCashEvent[];
   flowBasis: FlowBasis;
 }
@@ -206,7 +209,7 @@ export function buildLedger(
         account: row.account_id ?? null,
       };
     })
-    .sort(compareByDate);
+    .sort((a, b) => compareByDate(a, b) || compareTradeIdentity(a, b));
 
   const cash: LedgerCashEvent[] = [];
   for (const row of cashflows) {
@@ -225,13 +228,13 @@ export function buildLedger(
   }
 
   if (flowBasis === 'inferred_from_trades') cash.push(...inferTradeFunding(trades, cash));
-  cash.sort(compareByDate);
+  cash.sort((a, b) => compareByDate(a, b) || (a.id ?? '').localeCompare(b.id ?? ''));
   return { trades, cash, flowBasis };
 }
 
 /**
  * With no funding records, settle each day's cash credits before its debits.
- * In particular, same-day sale proceeds can pay for buys. Any remaining
+ * In particular, same-day sale proceeds can pay for buys and fees. Any remaining
  * shortfall becomes a synthetic deposit on that date.
  */
 function inferTradeFunding(trades: LedgerTrade[], internal: LedgerCashEvent[]): LedgerCashEvent[] {
@@ -434,8 +437,7 @@ export function prepareLedgerSeries(input: HistoricalValuation): (live?: LiveVal
 
   const tickerCurrency = new Map<string, string>();
   const tickerTrades = new Map<string, LedgerTrade[]>();
-  const orderedTrades = [...ledger.trades].sort((a, b) => compareByDate(a, b) || compareTradeIdentity(a, b));
-  for (const trade of orderedTrades) {
+  for (const trade of ledger.trades) {
     push(tradesByDay, rollForward(trade.date), trade);
     tickerCurrency.set(trade.ticker, trade.currency);
     push(tickerTrades, trade.ticker, trade);

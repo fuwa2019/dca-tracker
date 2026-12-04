@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { refreshLedgerPerformanceForUser } from '../workers/quote/src/ledgerPerformance.ts';
+import { buildLedger, buildLedgerSeries } from '../src/lib/calc/portfolioLedger.ts';
 import { fetchAllRows, fetchHistoryPages, symbolsNeedingBackfill } from '../src/lib/priceBackfill.ts';
 
 const today = '2026-09-29';
@@ -144,4 +145,44 @@ try {
   globalThis.fetch = originalFetch;
 }
 
-console.log('price loading checks passed');
+// The Worker fetches ascending IDs. The browser fetches descending IDs;
+// 10 - 0.05 - 9.95 is exactly 0, whereas 10 - 9.95 - 0.05 is not.
+const cashAscending = [
+  { id: 'deposit', effective_date: dateAt(0), cashflow_kind: 'broker_deposit', usd_amount: 10 },
+  { id: 'a', effective_date: dateAt(1), cashflow_kind: 'fee', usd_amount: -0.05 },
+  { id: 'b', effective_date: dateAt(1), cashflow_kind: 'fee', usd_amount: -9.95 },
+];
+const browserSeries = buildLedgerSeries({ ledger: buildLedger([], [...cashAscending].reverse()), closes: new Map() });
+globalThis.fetch = async (url, init) => {
+  const { pathname } = new URL(url);
+  switch (pathname) {
+    case '/rest/v1/transactions':
+    case '/rest/v1/daily_prices':
+      return Response.json([]);
+    case '/rest/v1/cashflows':
+      return Response.json(cashAscending);
+    case '/rest/v1/rpc/write_ledger_performance_cache':
+      assert.equal(init.method, 'POST');
+      written = JSON.parse(init.body);
+      return Response.json({ ok: true, points: written.p_series.length });
+    default:
+      throw new Error(`unexpected query: ${pathname}`);
+  }
+};
+try {
+  written = undefined;
+  const result = await refreshLedgerPerformanceForUser({ SUPABASE_URL: 'https://supabase.invalid' }, 'test-user', 'AAA');
+  assert.equal(result.status, 'written');
+  assert.deepEqual(written.p_series, browserSeries.points.map((point) => ({
+    date: point.date,
+    return_pct_user: point.cumulativeTwr,
+    return_pct_spy: point.benchmarkCumulative,
+  })));
+  assert.deepEqual(written.p_series.map((point) => point.return_pct_user), [0, 0]);
+  assert.equal(written.p_complete, browserSeries.complete);
+  assert.deepEqual(written.p_warnings, []);
+} finally {
+  globalThis.fetch = originalFetch;
+}
+
+console.log('price loading and Worker ledger parity checks passed');
