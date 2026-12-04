@@ -427,6 +427,15 @@ Repository: `/Users/junxihuo/Workspace/dca_system`, branch `master` tracking
 
 ## Verified production state
 
+### Pages + quote Worker — 2026-12-05 ledger determinism and pagination
+
+`d8e1035` pushed; Pages deployment `8c8f5b52` and Workers Builds `286d5ba9`
+succeeded. Canonical and deployment URLs serve `index-CmIPQPd7.js` /
+`index-C7TFu7N1.css`; eight routes return 200; `/login` has zero console
+messages; Worker `/health` and quotes respond, ledger refresh requires auth.
+The paginated Worker ledger refresh was not exercised on real data. Details:
+`docs/release/2026-12-05-ledger-determinism-pagination.md`.
+
 ### Pages — 2026-09-29 loading repair
 
 Commits `fcdd9f5` and `ba54ce3` were pushed to `master`. The Pages Git build

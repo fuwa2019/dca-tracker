@@ -37,3 +37,20 @@ and `test:release-budget` (first-load 186.08 / 194 KiB gzip, JS
 
 ## Production
 
+- Pushed `d8e1035` to `origin/master`. Its GitHub checks all succeeded:
+  `Cloudflare Pages` (deployment `8c8f5b52`), `Workers Builds: dca-quote`
+  (build `286d5ba9`), and CI `verify`. The quote Worker deploys through
+  Workers Builds on push; local `wrangler deploy` was not used (its OAuth
+  session had expired).
+- Pages: cache-busted canonical and deployment URLs serve the same
+  `index-CmIPQPd7.js` and `index-C7TFu7N1.css`; the vendor chunks
+  (`react`, `motion`, `supabase`, `classnames`) are byte-named identically
+  to the local release build. `/`, `/login`, `/dashboard`, `/transactions`,
+  `/performance`, `/exposure`, `/settings`, and `/share/x` return 200.
+  `/login` renders the email form with zero console messages, so the build
+  had its public `VITE_` values.
+- Quote Worker: `/health` 200; `/api/market/quotes?symbols=VOO` returns a
+  quote; unauthenticated `POST /api/ledger-performance/refresh` returns 401.
+- Not verified: the paginated ledger refresh against real data (needs an
+  authenticated refresh or the next cron run), an authenticated dashboard,
+  and Lighthouse/cross-browser probes.
