@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import type { Database, PerformanceHistory, PortfolioHistory, SharedHistory } from '@/lib/database.types';
-import { aggregatePositions } from '@/lib/calc/position';
 import { normalizeSymbol } from '@/lib/symbols';
 import { LOCAL_MODE } from '@/lib/localMode';
 import { summarizeCashflows } from '@/lib/calc/cashflows';
@@ -191,12 +190,6 @@ function normalizeHistory(history: PerformanceHistory | PortfolioHistory | Share
 
 function isMissingRpc(error: { code?: string; message?: string; status?: number }) {
   return error.code === 'PGRST202' || error.code === '404' || /function .* does not exist|could not find .* function/i.test(error.message ?? '');
-}
-
-export function usePositions() {
-  const txns = useTransactions();
-  const positions = txns.data ? aggregatePositions(txns.data).filter((p) => p.shares > 1e-9) : [];
-  return { ...txns, positions };
 }
 
 export function useExchangeLoss() {

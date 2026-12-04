@@ -48,7 +48,3 @@ export const SETTINGS_NAV: ReadonlyArray<SettingsNavGroup> = [
 
 /** The pane `/settings` resolves to once there is room for the nav column. */
 export const FIRST_SETTINGS_PANE = SETTINGS_NAV[0].items[0].href;
-
-export const SETTINGS_PANES: ReadonlyArray<SettingsPaneMeta> = SETTINGS_NAV.flatMap(
-  (group) => group.items,
-);

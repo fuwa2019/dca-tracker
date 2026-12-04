@@ -76,9 +76,4 @@ export function cashEventChip(kind: string | null | undefined): LedgerEventChip 
   return ledgerEventChip(kind);
 }
 
-/** True when the cashflow kind is a plain USD amount rather than an FX transfer. */
-export function isPlainCashEvent(kind: string | null | undefined): boolean {
-  return !!kind && kind !== 'fx_transfer' && kind in CHIPS;
-}
-
 export const LEDGER_EVENT_KINDS: readonly LedgerEventKind[] = Object.keys(CHIPS) as LedgerEventKind[];

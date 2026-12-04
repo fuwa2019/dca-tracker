@@ -84,9 +84,8 @@ More detail:
 
 ## Technology
 
-- React 18, TypeScript, Vite, React Router, React Query, Zustand
-- Tailwind CSS, Radix UI primitives, Framer Motion, Recharts,
-  Lightweight Charts
+- React 18, TypeScript, Vite, React Router, React Query
+- Tailwind CSS, Radix UI primitives, Framer Motion, Recharts
 - Supabase Auth and Postgres with RLS and security-definer RPCs
 - Cloudflare Pages, Workers, and KV
 - Schwab Market Data with Yahoo Finance compatibility/fallback paths

@@ -333,10 +333,7 @@ assert.match(animatedNumber, /if \(reduceMotion\) \{[\s\S]*?mv\.set\(value\);/, 
 
 // Every staggered or drawn entrance goes through the shared contract.
 for (const [file, label] of [
-  ['../src/components/TargetProgressRing.tsx', 'target ring'],
-  ['../src/components/ExposureGauge.tsx', 'exposure gauge'],
   ['../src/components/StatCard.tsx', 'stat card'],
-  ['../src/components/PositionCard.tsx', 'position card'],
   ['../src/components/HoldingsList.tsx', 'holdings list'],
   ['../src/components/TxnList.tsx', 'transaction list'],
   ['../src/app/exposure.tsx', 'look-through stock row'],

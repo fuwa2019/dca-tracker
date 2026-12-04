@@ -97,13 +97,6 @@ export function rateLimited<T>(
   });
 }
 
-export function resetRateLimiterForTests() {
-  queues.clear();
-  lastRunAt.clear();
-  for (const timer of timers.values()) clearTimeout(timer);
-  timers.clear();
-}
-
 function schedule(endpoint: ApiEndpoint, config: ApiLimitConfig) {
   if (timers.has(endpoint)) return;
   const delay = nextDelay(endpoint, config);

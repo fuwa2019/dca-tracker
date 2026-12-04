@@ -16,7 +16,6 @@ export const cny = new Intl.NumberFormat('zh-CN', {
   maximumFractionDigits: 2,
 });
 
-export const num4 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
 export const num6 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 
 export function pct(value: number, digits = 2): string {
@@ -40,10 +39,6 @@ export function shortDate(iso: string): string {
   // YYYY-MM-DD → MM/DD
   const [, m, d] = iso.split('-');
   return `${m}/${d}`;
-}
-
-export function ymOf(iso: string): string {
-  return iso.slice(0, 7);
 }
 
 /** Returns YYYY-MM-DD in Asia/Shanghai. Use for form defaults so 早上录入不会变成"前一天"。 */
