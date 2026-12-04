@@ -216,16 +216,29 @@ const CURRENCY_SUFFIXES: Record<string, string> = {
 };
 
 /**
- * Currencies whose listings were imported as bare symbols before their
- * suffix was added (SIVE, now SIVE.ST). Their import keys keep the bare
- * symbol, so rows already in a ledger still deduplicate on re-import.
+ * Stockholm listings were imported as bare symbols before the importer added
+ * the .ST suffix (SIVE, now SIVE.ST). When the importer adds the suffix
+ * itself, the import key keeps the bare symbol, so rows already in a ledger
+ * still deduplicate on re-import. A symbol the file already spells with a
+ * suffix keeps it in the key.
  */
-const BARE_KEY_CURRENCIES = new Set(['SEK']);
+const STOCKHOLM_SUFFIX = 'ST';
 
-function keyTicker(ticker: string, currency: string): string {
-  if (!BARE_KEY_CURRENCIES.has(currency.toUpperCase())) return ticker;
-  const suffix = CURRENCY_SUFFIXES[currency.toUpperCase()];
-  return suffix && ticker.endsWith(`.${suffix}`) ? ticker.slice(0, -(suffix.length + 1)) : ticker;
+function keyTicker(ticker: string, rawSymbol: string): string {
+  const bare = sourceSymbol(rawSymbol);
+  return bare && ticker === `${bare}.${STOCKHOLM_SUFFIX}` ? bare : ticker;
+}
+
+/** ISIN country prefix in an IBKR description, e.g. "SIVE(SE0003917798) 现金红利". */
+const ISIN_PATTERN = /\(([A-Z]{2})[A-Z0-9]{9}\d\)/;
+
+/**
+ * A cash event (dividend, withholding tax) on a Stockholm listing. IBKR's
+ * base-currency exports leave its currency as "-", so the ISIN's SE prefix
+ * is the signal; a SEK currency column is the other.
+ */
+function isStockholmCashEvent(currency: string, description: string): boolean {
+  return currency.toUpperCase() === 'SEK' || ISIN_PATTERN.exec(description)?.[1] === 'SE';
 }
 
 function findColumns(header: string[]): Partial<Record<IbkrColumn, number>> {
@@ -545,7 +558,7 @@ function parseIbkrRow(sourceIndex: number, fields: IbkrFields, context: IbkrRowC
       import_key: tradeIdentity(
         date,
         actionText,
-        keyTicker(ticker, currency),
+        keyTicker(ticker, fields.symbol ?? ''),
         shares,
         canonicalPrice,
         feesUsd,
@@ -559,7 +572,10 @@ function parseIbkrRow(sourceIndex: number, fields: IbkrFields, context: IbkrRowC
     return { source_index: sourceIndex, action: actionText, category: 'trade', default_status: 'import', item: trade };
   }
 
-  const ticker = qualifyTicker(fields.symbol ?? '', fields.exchange ?? '', currency, false);
+  const qualified = qualifyTicker(fields.symbol ?? '', fields.exchange ?? '', currency, false);
+  const ticker = qualified && !qualified.includes('.') && !qualified.includes(':') && isStockholmCashEvent(currency, description)
+    ? `${qualified}.${STOCKHOLM_SUFFIX}`
+    : qualified;
   const signed = Number(usdAmount);
   if (!Number.isFinite(signed) || signed === 0) errors.push('现金事件金额不能为零');
   if (kind === 'broker_deposit' && signed <= 0) errors.push('入金金额必须为正数');
@@ -583,7 +599,7 @@ function parseIbkrRow(sourceIndex: number, fields: IbkrFields, context: IbkrRowC
     source_action: actionText,
     source_description: description,
     duplicate_ordinal: 0,
-    import_key: cashIdentity(date, actionText, ticker, usdAmount, currency, sourceAmount, fxRate),
+    import_key: cashIdentity(date, actionText, keyTicker(ticker, fields.symbol ?? ''), usdAmount, currency, sourceAmount, fxRate),
   };
   return { source_index: sourceIndex, action: actionText, category: 'cash_event', default_status: 'import', item: cashEvent };
 }
@@ -784,6 +800,7 @@ function parseInput(input: ImportInput, existingKeys?: ReadonlySet<string>): Ibk
     }
   }
 
+  alignStockholmCashEvents(items);
   const merged = mergeDailyFxConversion(dropInternalTransfers(items, rows, accountBySource, existingKeys), rows);
   addDuplicateOrdinals(merged);
   const itemBySource = new Map(merged.map((item) => [item.source_index, item]));
@@ -813,6 +830,22 @@ function parseInput(input: ImportInput, existingKeys?: ReadonlySet<string>): Ibk
 }
 
 export { STATEMENT_AS_OF_CONTEXT_KEY, STATEMENT_CASH_CONTEXT_KEY } from './common.ts';
+
+/**
+ * A dividend or tax row without an ISIN or SEK currency still belongs to a
+ * Stockholm listing when the same file trades that symbol as .ST. Only the
+ * ticker changes; the key already carries the bare symbol.
+ */
+function alignStockholmCashEvents(items: ReadonlyArray<LedgerTrade | LedgerCashEvent>): void {
+  const suffix = `.${STOCKHOLM_SUFFIX}`;
+  const stockholm = new Set(items
+    .filter((item): item is LedgerTrade => 'side' in item && item.ticker.endsWith(suffix))
+    .map((trade) => trade.ticker.slice(0, -suffix.length)));
+  if (stockholm.size === 0) return;
+  for (const item of items) {
+    if ('event_type' in item && item.ticker && stockholm.has(item.ticker)) item.ticker = `${item.ticker}${suffix}`;
+  }
+}
 
 /**
  * A multi-account export (one statement covering linked accounts, its

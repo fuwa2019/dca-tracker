@@ -12,8 +12,10 @@ documents that own it, listed there and under Related Files below.
 Owner authorized push and Pages release; `1bf8db3` served. Owner applied
 migration `0061_stockholm_ticker_suffix.sql` (SEK trades renamed to `.ST`,
 data only) in the SQL editor. Record:
-`docs/release/2026-12-04-import-ytd-transfers-stockholm.md`. Open: IBKR cash
-events (dividends, tax) on a SEK listing keep the bare ticker; none exist yet.
+`docs/release/2026-12-04-import-ytd-transfers-stockholm.md`. Follow-up:
+Stockholm dividend/tax rows also get `.ST`; migration
+`0062_stockholm_cash_event_suffix.sql` (data only) waits for the owner to run
+it in the SQL editor. The SPA works before and after it.
 
 ## 2026-10-29 — iPhone portrait/landscape layout (pushed to master)
 

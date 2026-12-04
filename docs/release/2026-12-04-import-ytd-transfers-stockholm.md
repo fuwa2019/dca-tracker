@@ -56,4 +56,20 @@ passed. The owner's real Schwab and IBKR YTD exports were audited locally
 - Migration 0061 applied by the owner in the Supabase SQL editor on
   2026-12-04 (not run by this session); the editor showed the `set_config`
   result and no error. This session did not re-verify it against the
-  database.
+  database. The owner then ran a check query: 3 trades under `SIVE.ST`, all
+  with their import key.
+
+## Follow-up: Stockholm cash events
+
+- IBKR dividend and withholding-tax rows on a Stockholm listing get `.ST`
+  too: a SEK currency column, a Swedish ISIN in the description (base-currency
+  exports leave the currency as "-"), or a same-file trade of the symbol as
+  `.ST`. Keys keep the bare symbol when the importer added the suffix; a
+  symbol the file already spells with `.ST` keeps it.
+- Migration `0062_stockholm_cash_event_suffix.sql` (data only) renames stored
+  cash events on the same three signals, keeping `import_key`. Executed twice
+  on a throwaway local Postgres 15 with a mock `cashflows` table and the real
+  `_clear_cashflow_import_identity_on_edit` trigger: SEK, SE-ISIN and
+  held-as-.ST rows renamed, US/HK/deposit rows untouched, keys and
+  descriptions kept, second run a no-op.
+- Pending: the owner applies 0062 in the Supabase SQL editor.

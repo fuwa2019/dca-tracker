@@ -407,4 +407,43 @@ const pairReplace = ibkrImportAdapter.audit(
 );
 assert.equal(pairReplace.status_counts.ignore, 2);
 
+// --- Stockholm dividends and withholding tax -----------------------------
+// Base-currency exports leave a dividend's currency as "-"; the ISIN's SE
+// prefix marks the Stockholm listing. Keys keep the bare symbol.
+const divLine = (date: string, description: string, action: string, symbol: string, amount: string) => (
+  `Transaction History,Data,${date},${A1},${description},${action},${symbol},-,-,-,${amount},-,${amount},-,1.0,-,1.0`
+);
+const stockholmCash = ibkrImportAdapter.audit({
+  text: [
+    TH_HEADER,
+    divLine('2026-11-20', 'SIVE(SE0000000001) 现金红利 SEK 0.5 每股 (常规股息)', '股息', 'SIVE', '0.6'),
+    divLine('2026-11-20', 'SIVE(SE0000000001) 现金红利 SEK 0.5 每股 - SE 税收', '外国预扣税', 'SIVE', '-0.18'),
+    divLine('2026-11-21', 'QQQM(US0000000002) 现金红利 USD 0.3 每股 (常规股息)', '股息', 'QQQM', '1.2'),
+  ].join('\n'),
+  fileName: 'stockholm-cash.csv',
+});
+assert.equal(stockholmCash.status_counts.block, 0);
+const siveCash = stockholmCash.cash_events.filter((event) => event.effective_date === '2026-11-20');
+assert.deepEqual(siveCash.map((event) => [event.event_type, event.ticker]), [['dividend', 'SIVE.ST'], ['tax', 'SIVE.ST']]);
+for (const event of siveCash) assert.match(event.import_key, /\|SIVE\|/, 'cash event keys keep the bare symbol');
+assert.equal(stockholmCash.cash_events.find((event) => event.effective_date === '2026-11-21')?.ticker, 'QQQM', 'US ISIN stays bare');
+
+// No ISIN, no SEK column: a same-file SEK trade of the symbol decides.
+const alignedCash = ibkrImportAdapter.audit({
+  text: [
+    TH_HEADER,
+    'Transaction History,Data,2026-11-02,U***00001,SIVERS SEMICONDUCTORS AB,买,SIVE,10,80,SEK,-80,-1.7,-81.7,-,0.1,-,1.0',
+    divLine('2026-11-25', 'Dividend', '股息', 'SIVE', '0.4'),
+  ].join('\n'),
+  fileName: 'aligned-cash.csv',
+});
+assert.equal(alignedCash.cash_events.find((event) => event.event_type === 'dividend')?.ticker, 'SIVE.ST');
+
+// A symbol the file already spells with the suffix keeps it in the key.
+const spelled = ibkrImportAdapter.audit({
+  text: [TH_HEADER, divLine('2026-11-26', 'Dividend', '股息', 'ABC.ST', '0.4')].join('\n'),
+  fileName: 'spelled.csv',
+});
+assert.match(spelled.cash_events[0].import_key, /\|ABC\.ST\|/);
+
 console.log('ibkr ytd import checks passed');
