@@ -32,7 +32,7 @@ import { getSelectedBenchmark } from '@/lib/settings';
 import { cn } from '@/lib/utils';
 import { LOCAL_MODE } from '@/lib/localMode';
 import { READ_ONLY_SHARE } from '@/lib/shareSession';
-import { LOCAL_BENCHMARK, localPortfolioHistory, localPriceMap, localShareLinks } from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 import type { Database as Db } from '@/lib/database.types';
 
 type ShareRow = Db['public']['Tables']['share_links']['Row'];
@@ -102,7 +102,7 @@ export function DataHealthPage() {
   const shareLinks = useQuery<ShareRow[]>({
     queryKey: ['share_links'],
     queryFn: async () => {
-      if (LOCAL_MODE) return localShareLinks;
+      if (LOCAL_MODE) return getLocalData().localShareLinks;
       const { data, error } = await supabase
         .from('share_links')
         .select('*')
@@ -509,7 +509,7 @@ export function DataHealthPage() {
 }
 
 function LocalQuoteSourceCard() {
-  const latest = localPortfolioHistory.series.at(-1)?.date ?? '暂无';
+  const latest = getLocalData().localPortfolioHistory.series.at(-1)?.date ?? '暂无';
   return (
     <Card>
       <CardHeader className="pb-3">
@@ -573,6 +573,7 @@ function HealthTile({
 }
 
 function buildLocalCoverage(deletedClosedSymbols: string[]): Coverage[] {
+  const { LOCAL_BENCHMARK } = getLocalData();
   const activeSymbols = ['SPY', 'QQQ', 'NVDA', 'AAPL', 'MSFT', 'SMH', 'SGOV'];
   const rows = activeSymbols.map((ticker) => localCoverageRow(ticker, ticker === LOCAL_BENCHMARK ? 'benchmark' : 'active'));
   if (!deletedClosedSymbols.includes('VOO')) {
@@ -590,6 +591,7 @@ function buildLocalCoverage(deletedClosedSymbols: string[]): Coverage[] {
 }
 
 function localCoverageRow(ticker: string, currentPosition: Coverage['currentPosition']): Coverage {
+  const { LOCAL_BENCHMARK, localPriceMap, localPortfolioHistory } = getLocalData();
   const points = localPriceMap.get(ticker) ?? localPriceMap.get(LOCAL_BENCHMARK) ?? new Map<string, number>();
   const dates = [...points.keys()].sort();
   const first = dates[0] ?? null;

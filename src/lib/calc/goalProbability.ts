@@ -4,6 +4,7 @@ export const GOAL_HORIZONS_YEARS = [10, 15, 20, 25, 30, 35, 40] as const;
 export const QQQM_GOAL_UI_PATHS = 4_000;
 
 const MONTHS_PER_YEAR = 12;
+const NAV_BUCKET_RATIO = 1.01;
 const HISTORY_WEIGHT = 0.2;
 const FUNDAMENTAL_WEIGHT = 1 - HISTORY_WEIGHT;
 const FUNDAMENTAL_FIRST_YEARS = 10;
@@ -98,6 +99,12 @@ const LOST_DECADE = zeroMean(
 const DOT_COM_EARLY = sliceStressWindow(QQQM_GOAL_MODEL.stressWindows.dotComEarly).map((value) => value + FEE_LOG_MONTHLY);
 const FINANCIAL_CRISIS_EARLY = sliceStressWindow(QQQM_GOAL_MODEL.stressWindows.financialCrisisEarly)
   .map((value) => value + FEE_LOG_MONTHLY);
+
+/** Round to the nearest logarithmic bucket, spaced 1% apart. */
+export function bucketGoalNav(navUsd: number): number {
+  if (navUsd <= 0 || !Number.isFinite(navUsd)) return navUsd;
+  return NAV_BUCKET_RATIO ** Math.round(Math.log(navUsd) / Math.log(NAV_BUCKET_RATIO));
+}
 
 /**
  * Run the research model against a live goal.

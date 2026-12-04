@@ -4,7 +4,7 @@ import { useDailyPrices, type PriceBounds, type PriceMap } from '@/hooks/useDail
 import { aggregatePositions } from '@/lib/calc/position';
 import {
   buildLedger,
-  buildLedgerSeries,
+  prepareLedgerSeries,
   summarizeLedger,
   type Ledger,
   type LedgerSeries,
@@ -63,7 +63,10 @@ interface SeriesCalculation {
   closes: PriceMap | undefined;
   benchmarkPrices: PriceMap | undefined;
   benchmark: string;
-  series: LedgerSeries;
+  asOfDate: string | undefined;
+  revalue: ReturnType<typeof prepareLedgerSeries>;
+  baseSeries: LedgerSeries;
+  historyPrefix: HistoryPoint[];
 }
 
 /**
@@ -113,7 +116,8 @@ export function useLedger(options: Options = {}): LedgerModel {
     return bounds;
   }, [ledger, heldTickers]);
   const closes = useDailyPrices(tickers, startDate, 'close', tickerBounds);
-  const benchmarkPrices = useDailyPrices([benchmark], startDate, 'adjusted');
+  const benchmarkTickers = useMemo(() => [benchmark], [benchmark]);
+  const benchmarkPrices = useDailyPrices(benchmarkTickers, startDate, 'adjusted');
   const pricesLoading = (tickers.length > 0 && closes.isPending) || (!!startDate && benchmarkPrices.isPending);
   const priceBackfillPending = closes.backfillPending || benchmarkPrices.backfillPending;
   const priceError = closes.isError || benchmarkPrices.isError;
@@ -126,26 +130,35 @@ export function useLedger(options: Options = {}): LedgerModel {
     return map;
   }, [quotes]);
 
+  const asOfDate = latestPrices ? isoDateInNewYork(new Date()) : undefined;
   const [calculation, setCalculation] = useState<SeriesCalculation | null>(null);
   const seriesReady = ready && !pricesLoading && !priceBackfillPending
     && calculation?.ledger === ledger
     && calculation.closes === closes.data
     && calculation.benchmarkPrices === benchmarkPrices.data
-    && calculation.benchmark === benchmark;
+    && calculation.benchmark === benchmark
+    && calculation.asOfDate === asOfDate;
   // Let a lazy route commit its loading state before calculating a long history.
   useEffect(() => {
     if (!ready || pricesLoading || priceBackfillPending) return;
-    const series = buildLedgerSeries({
+    const revalue = prepareLedgerSeries({
       ledger,
       closes: closes.data ?? new Map(),
       benchmark: benchmarkPrices.data?.get(benchmark),
-      latestPrices,
-      latestBenchmark: latestPrices?.get(benchmark) ?? null,
-      asOfDate: latestPrices ? isoDateInNewYork(new Date()) : undefined,
+      asOfDate,
     });
-    setCalculation({ ledger, closes: closes.data, benchmarkPrices: benchmarkPrices.data, benchmark, series });
-  }, [ready, pricesLoading, priceBackfillPending, ledger, closes.data, benchmarkPrices.data, benchmark, latestPrices]);
-  const series = seriesReady ? calculation.series : EMPTY_SERIES;
+    const baseSeries = revalue();
+    setCalculation({
+      ledger, closes: closes.data, benchmarkPrices: benchmarkPrices.data, benchmark, asOfDate,
+      revalue, baseSeries, historyPrefix: baseSeries.points.slice(0, -1).map(toHistoryPoint),
+    });
+  }, [ready, pricesLoading, priceBackfillPending, ledger, closes.data, benchmarkPrices.data, benchmark, asOfDate]);
+  const prepared = seriesReady ? calculation : null;
+  const series = useMemo(() => {
+    if (!prepared) return EMPTY_SERIES;
+    if (!latestPrices) return prepared.baseSeries;
+    return prepared.revalue({ latestPrices, latestBenchmark: latestPrices.get(benchmark) ?? null });
+  }, [prepared, latestPrices, benchmark]);
   const priceCalculating = ready && !pricesLoading && !priceBackfillPending && !seriesReady;
   const summary = useMemo(() => summarizeLedger(ledger, series), [ledger, series]);
 
@@ -193,7 +206,11 @@ export function useLedger(options: Options = {}): LedgerModel {
     [ledger, series, summary, displayedShares, statementCash, shareCache.isLoading, shareCacheReturn],
   );
 
-  const history = useMemo(() => series.points.map(toHistoryPoint), [series]);
+  const terminal = series.points.at(-1);
+  const history = useMemo(
+    () => prepared && terminal ? prepared.historyPrefix.concat(toHistoryPoint(terminal)) : [],
+    [prepared, terminal],
+  );
   const priceComplete = seriesReady && !priceError
     && closes.coverageComplete && benchmarkPrices.coverageComplete
     && !series.warnings.some((warning) => warning.code === 'missing_price');

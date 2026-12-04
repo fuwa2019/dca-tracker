@@ -4,13 +4,14 @@ import { supabase } from '@/lib/supabase';
 import { isoDateInNewYork } from '@/lib/nyse-calendar';
 import { normalizeSymbol, normalizeSymbols } from '@/lib/symbols';
 import { LOCAL_MODE } from '@/lib/localMode';
-import { localPriceMap } from '@/lib/localData';
-import { fetchAllRows, fetchHistoryPages, symbolsNeedingBackfill, type PriceBounds, type PriceMap } from '@/lib/priceBackfill';
+import { getLocalData } from '@/lib/localData';
+import { fetchAllRows, fetchHistoryPages, symbolsNeedingBackfill, SUPABASE_PAGE_SIZE, type PriceBounds, type PriceMap } from '@/lib/priceBackfill';
 
 export type { PriceBounds, PriceMap } from '@/lib/priceBackfill';
 
 const WORKER_BASE = import.meta.env.VITE_QUOTE_WORKER_URL?.replace(/\/$/, '') ?? '';
 const REQUEST_TIMEOUT_MS = 12_000;
+const DAILY_PRICE_BATCH_PAGES = 4;
 
 /**
  * `adjusted` is the total-return proxy used for benchmarks and the legacy
@@ -47,7 +48,7 @@ async function readFromSupabase(symbols: string[], earliestDate: string, basis: 
       .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     if (error) throw error;
     return (data as DailyPriceRow[]) ?? [];
-  });
+  }, SUPABASE_PAGE_SIZE, DAILY_PRICE_BATCH_PAGES);
   const map: PriceMap = new Map();
   for (const row of rows) {
     let m = map.get(row.ticker);
@@ -127,7 +128,8 @@ async function backfillViaWorker(symbols: string[], earliestDate: string, basis:
  * separate cached query so a slow provider cannot hold the whole page open.
  */
 export function useDailyPrices(symbols: string[], earliestDate: string | null, basis: PriceBasis = 'adjusted', bounds?: PriceBounds) {
-  const uniqSorted = normalizeSymbols(symbols);
+  const uniqSorted = useMemo(() => normalizeSymbols(symbols), [symbols]);
+  const today = isoDateInNewYork(new Date());
   const enabled = uniqSorted.length > 0 && !!earliestDate;
   const boundsKey = bounds ? JSON.stringify([...bounds]) : '';
   const stored = useQuery<PriceMap>({
@@ -136,6 +138,7 @@ export function useDailyPrices(symbols: string[], earliestDate: string | null, b
     staleTime: 10 * 60 * 1000,
     queryFn: async () => {
       if (LOCAL_MODE) {
+        const { localPriceMap } = getLocalData();
         const map: PriceMap = new Map();
         for (const s of uniqSorted) {
           const m = localPriceMap.get(s);
@@ -146,9 +149,12 @@ export function useDailyPrices(symbols: string[], earliestDate: string | null, b
       return readFromSupabase(uniqSorted, earliestDate as string, basis);
     },
   });
-  const missing = stored.data && earliestDate
-    ? symbolsNeedingBackfill(stored.data, uniqSorted, earliestDate, isoDateInNewYork(new Date()), bounds)
-    : [];
+  const missing = useMemo(
+    () => !LOCAL_MODE && stored.data && earliestDate
+      ? symbolsNeedingBackfill(stored.data, uniqSorted, earliestDate, today, bounds)
+      : [],
+    [stored.data, uniqSorted, earliestDate, today, bounds],
+  );
   const backfill = useQuery<PriceMap>({
     queryKey: ['daily_prices_backfill', missing.join(','), earliestDate, basis, boundsKey],
     enabled: !LOCAL_MODE && stored.isSuccess && missing.length > 0,
@@ -161,7 +167,12 @@ export function useDailyPrices(symbols: string[], earliestDate: string | null, b
     () => stored.data && backfill.data ? mergePriceMaps(stored.data, backfill.data) : stored.data,
     [stored.data, backfill.data],
   );
-  const stillMissing = data && earliestDate ? symbolsNeedingBackfill(data, uniqSorted, earliestDate, isoDateInNewYork(new Date()), bounds) : [];
+  const stillMissing = useMemo(
+    () => data !== stored.data && data && earliestDate
+      ? symbolsNeedingBackfill(data, uniqSorted, earliestDate, today, bounds)
+      : missing,
+    [data, stored.data, uniqSorted, earliestDate, today, bounds, missing],
+  );
   return {
     data,
     isPending: enabled && stored.isPending,

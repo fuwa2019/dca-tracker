@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/lib/supabase';
 import { LOCAL_MODE } from '@/lib/localMode';
-import { localShareLinks } from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 import { cn } from '@/lib/utils';
 import type { Database, ShareScope } from '@/lib/database.types';
 import { SettingsPaneHeader } from '../components';
@@ -54,7 +54,7 @@ export function SharePane() {
   const shareLinks = useQuery<ShareRow[]>({
     queryKey: ['share_links'],
     queryFn: async () => {
-      if (LOCAL_MODE) return localShareLinks;
+      if (LOCAL_MODE) return getLocalData().localShareLinks;
       const { data, error } = await supabase
         .from('share_links')
         .select('*')

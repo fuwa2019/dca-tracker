@@ -43,6 +43,9 @@ assert.deepEqual(symbolsNeedingBackfill(partial, ['HELD', 'MISSING'], '2026-01-0
 const stale = new Map([['QLD', new Map([['2026-05-13', 90], ['2026-09-22', 97.82]])]]);
 const shortBounds = new Map([['QLD', { startDate: '2026-10-26', endDate: '2026-10-28' }]]);
 assert.deepEqual(symbolsNeedingBackfill(stale, ['QLD'], '2026-05-13', '2026-10-28', shortBounds), ['QLD']);
+// A worker merge may append older dates after newer stored dates.
+const mergedOutOfOrder = new Map([['QLD', new Map([['2026-10-27', 88.03], ['2026-10-23', 90]])]]);
+assert.deepEqual(symbolsNeedingBackfill(mergedOutOfOrder, ['QLD'], '2026-05-13', '2026-10-28', shortBounds), []);
 // Short window with fresh coverage, or a start on a weekend, is not flagged.
 const fresh = new Map([['QLD', new Map([['2026-10-23', 90], ['2026-10-27', 88.03]])]]);
 assert.deepEqual(symbolsNeedingBackfill(fresh, ['QLD'], '2026-05-13', '2026-10-28', shortBounds), []);
@@ -59,6 +62,34 @@ ranges.length = 0;
 assert.equal((await read(all.slice(0, 2000))).length, 2000);
 assert.equal(ranges.length, 3);
 await assert.rejects(fetchAllRows(async () => { throw new Error('page failed'); }), /page failed/);
+
+// Price pages finish out of order, but each batch consumes only the serial prefix.
+for (const count of [0, 999, 1000, 1001, 4000, 4001, 5000, 5001, 9123]) {
+  const source = Array.from({ length: count }, (_, i) => i);
+  const ranges = [];
+  let inFlight = 0;
+  let peak = 0;
+  const result = await fetchAllRows(async (from, to) => {
+    if (from === 1000) assert.equal(inFlight, 0, 'the first page must settle before batching');
+    ranges.push(from);
+    peak = Math.max(peak, ++inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 5 - ((from / 1000) % 5)));
+    inFlight--;
+    return source.slice(from, to + 1);
+  }, 1000, 4);
+  assert.deepEqual(result, source);
+  assert.equal(peak, count < 1000 ? 1 : 4);
+  const requests = 1 + 4 * Math.ceil(Math.floor(count / 1000) / 4);
+  assert.deepEqual(ranges, Array.from({ length: requests }, (_, i) => i * 1000));
+}
+await assert.rejects(fetchAllRows(async (from) => {
+  if (from === 1000) throw new Error('required page failed');
+  return all.slice(from, from + 1000);
+}, 1000, 4), /required page failed/);
+assert.deepEqual(await fetchAllRows(async (from) => {
+  if (from > 1000) throw new Error('speculative page failed');
+  return all.slice(from, Math.min(from + 1000, 1001));
+}, 1000, 4), all.slice(0, 1001));
 
 // Worker integration: mimic PostgREST's row cap for all three actual queries.
 const dateAt = (i) => new Date(Date.UTC(2020, 0, i + 1)).toISOString().slice(0, 10);

@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict';
 import {
+  bucketGoalNav,
   GOAL_HORIZONS_YEARS,
   simulateQqqmGoal,
 } from '../src/lib/calc/goalProbability.ts';
 import { observedContributionPace } from '../src/lib/calc/contributionPace.ts';
+
+assert.equal(bucketGoalNav(0), 0);
+assert.equal(bucketGoalNav(-10), -10);
+for (const nav of [0.01, 1, 75, 5_000, 250_000, 1_000_000]) {
+  const bucket = bucketGoalNav(nav);
+  assert.ok(Math.abs(bucket / nav - 1) < 0.0051);
+  assert.equal(bucketGoalNav(bucket * 1.004), bucket);
+  assert.ok(Math.abs(bucketGoalNav(bucket * 1.01) / bucket - 1.01) < 1e-12);
+}
 
 const input = {
   initialValueUsd: 0.25,

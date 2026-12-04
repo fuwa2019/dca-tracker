@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils';
 import { availableRanges, sliceByRange, type HistoryPoint, type RangeKey } from '@/lib/calc/history';
 import { computeLookThrough } from '@/lib/calc/lookThrough';
 import { LOCAL_MODE } from '@/lib/localMode';
-import { localPortfolioHistory, localShareLinks, localSharedPortfolio } from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 import { useEtfHoldings } from '@/hooks/useEtfHoldings';
 import { beginFullShare, endFullShare } from '@/lib/shareSession';
 import type { PerformanceHistory, SharedPortfolio, SharedHistory } from '@/lib/database.types';
@@ -66,7 +66,7 @@ export function SharePage() {
     queryFn: async (): Promise<'report' | 'full'> => {
       if (!shareToken) throw new Error('invalid_token');
       if (LOCAL_MODE) {
-        const link = localShareLinks.find((row) => row.token === shareToken && !row.revoked);
+        const link = getLocalData().localShareLinks.find((row) => row.token === shareToken && !row.revoked);
         return link?.scope === 'full' ? 'full' : 'report';
       }
       const { data, error } = await supabase.rpc('shared_link_scope', { p_token: shareToken });
@@ -98,9 +98,9 @@ export function SharePage() {
     queryFn: async () => {
       if (!shareToken) throw new Error('invalid_token');
       if (LOCAL_MODE) {
-        const link = localShareLinks.find((row) => row.token === shareToken && !row.revoked);
+        const link = getLocalData().localShareLinks.find((row) => row.token === shareToken && !row.revoked);
         if (!link) return { error: 'not_found' };
-        return localSharedPortfolio;
+        return getLocalData().localSharedPortfolio;
       }
       const { data, error } = await supabase.rpc('shared_portfolio', { p_token: shareToken });
       if (error) throw error;
@@ -116,7 +116,7 @@ export function SharePage() {
     queryKey: ['share', 'history', shareToken],
     queryFn: async () => {
       if (!shareToken) throw new Error('invalid_token');
-      if (LOCAL_MODE) return localPortfolioHistory as PerformanceHistory;
+      if (LOCAL_MODE) return getLocalData().localPortfolioHistory as PerformanceHistory;
       const performance = await supabase.rpc('shared_performance_history', { p_token: shareToken });
       if (!performance.error) return performance.data as PerformanceHistory | { error: string };
       if (!isMissingRpc(performance.error)) throw performance.error;
@@ -809,7 +809,7 @@ function calendarDaysBetween(startDate: string | undefined, endDate: string | un
 }
 
 function isValidShareToken(value: string | undefined): value is string {
-  if (LOCAL_MODE && localShareLinks.some((link) => link.token === value)) return true;
+  if (LOCAL_MODE && getLocalData().localShareLinks.some((link) => link.token === value)) return true;
   return /^[a-f0-9]{32}$/i.test(value ?? '');
 }
 

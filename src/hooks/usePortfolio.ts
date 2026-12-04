@@ -8,12 +8,7 @@ import { summarizeCashflows } from '@/lib/calc/cashflows';
 import { SHARE_TOKEN } from '@/lib/shareSession';
 import { fetchSharedLedger } from '@/lib/sharedLedger';
 import { fetchAllRows } from '@/lib/priceBackfill';
-import {
-  localCashflows,
-  localPortfolioHistory,
-  localSettings,
-  localTransactions,
-} from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 
 type TxnRow = Database['public']['Tables']['transactions']['Row'];
 type CashRow = Database['public']['Tables']['cashflows']['Row'];
@@ -47,7 +42,7 @@ export function useTransactions() {
     queryKey: ['transactions'],
     queryFn: async () => {
       if (LOCAL_MODE) {
-        return [...localTransactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date) || b.created_at.localeCompare(a.created_at));
+        return [...getLocalData().localTransactions].sort((a, b) => b.trade_date.localeCompare(a.trade_date) || b.created_at.localeCompare(a.created_at));
       }
       if (SHARE_TOKEN) return (await fetchSharedLedger()).transactions;
       return fetchAllRows<TxnRow>(async (from, to) => {
@@ -70,7 +65,7 @@ export function useCashflows() {
   return useQuery<CashRow[]>({
     queryKey: ['cashflows'],
     queryFn: async () => {
-      if (LOCAL_MODE) return [...localCashflows].sort((a, b) => b.cny_out_date.localeCompare(a.cny_out_date));
+      if (LOCAL_MODE) return [...getLocalData().localCashflows].sort((a, b) => b.cny_out_date.localeCompare(a.cny_out_date));
       if (SHARE_TOKEN) return (await fetchSharedLedger()).cashflows;
       return fetchAllRows<CashRow>(async (from, to) => {
         const { data, error } = await supabase
@@ -91,7 +86,7 @@ export function useSettings() {
   return useQuery<SettingsRow | null>({
     queryKey: ['settings'],
     queryFn: async () => {
-      if (LOCAL_MODE) return localSettings;
+      if (LOCAL_MODE) return getLocalData().localSettings;
       if (SHARE_TOKEN) return (await fetchSharedLedger()).settings;
       const { data, error } = await supabase.from('settings').select('*').abortSignal(AbortSignal.timeout(CORE_REQUEST_TIMEOUT_MS)).maybeSingle();
       if (error) throw error;
@@ -105,7 +100,7 @@ export function usePortfolioHistory(benchmark?: string) {
   return useQuery<PortfolioHistory | null>({
     queryKey: ['portfolio_history', normalizedBenchmark ?? 'default'],
     queryFn: async () => {
-      if (LOCAL_MODE) return localPortfolioHistory;
+      if (LOCAL_MODE) return getLocalData().localPortfolioHistory;
       if (SHARE_TOKEN) {
         // A visitor has no session, so read the owner's cached share curve.
         const shared = await supabase.rpc('shared_performance_history', { p_token: SHARE_TOKEN });

@@ -12,6 +12,8 @@ import {
   buildLedger,
   buildLedgerSeries,
   ledgerCashBalance,
+  prepareLedgerSeries,
+  summarizeLedger,
   solveXirr,
   summarizeLedgerWindow,
   tradeShareBalances,
@@ -466,6 +468,39 @@ property('inferred funding: same-day sales fund buys first after any shuffle', [
 // ---------------------------------------------------------------------------
 // Known open bugs
 // ---------------------------------------------------------------------------
+
+describe('live terminal valuation');
+
+const livePriceArb = fc.oneof(fc.double(), fc.constantFrom(0, -1, NaN, Infinity, -Infinity));
+const latestPricesArb = fc.array(fc.tuple(fc.constantFrom(...TICKERS, 'OTHER'), livePriceArb), { maxLength: 6 });
+property('prepared series and summary exactly match a full build across successive quote changes', [
+  fc.tuple(fc.array(rawOp, { maxLength: 30 }), flowsArb, pricesArb).map(([o, f, p]) => build(o, f, p)),
+  fc.option(pricesArb), fc.option(pricesArb), fc.option(fc.integer({ min: -1, max: 366 })),
+  fc.array(fc.tuple(latestPricesArb, fc.option(livePriceArb)), { minLength: 2, maxLength: 4 }),
+], (s, benchmark, fxRates, asOf, ticks) => {
+  const ledger = buildLedger(s.rows.map((row) => row.ticker === 'BBB'
+    ? { ...row, source_currency: 'SEK', source_price: row.price, fx_rate_to_usd: 0.09 } : row), s.cashflows);
+  const toPrices = (prices: typeof benchmark) => new Map(prices?.map((p) => [dayStr(p.day), p.priceCents / 100]));
+  const input = {
+    ledger,
+    closes: s.closes,
+    benchmark: benchmark ? toPrices(benchmark) : undefined,
+    fxRates: fxRates ? new Map([['SEK', toPrices(fxRates)]]) : undefined,
+    asOfDate: asOf === null ? undefined : dayStr(asOf),
+  };
+  const prepared = prepareLedgerSeries(input);
+  const base = prepared();
+  for (const [prices, latestBenchmark] of ticks) {
+    const quotes = { latestPrices: new Map(prices), latestBenchmark };
+    const actual = prepared(quotes);
+    const full = buildLedgerSeries({ ...input, ...quotes });
+    assert.deepEqual(actual, full);
+    assert.deepEqual(summarizeLedger(ledger, actual), summarizeLedger(ledger, full));
+    if (actual.points.length > 1) assert.equal(actual.points[0], base.points[0]);
+  }
+  assert.deepEqual(prepared(), base);
+  return true;
+});
 
 describe('known open bugs');
 

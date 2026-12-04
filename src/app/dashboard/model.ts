@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuotes } from '@/hooks/useQuotes';
 import { registerTrackedSymbols } from '@/lib/trackedSymbols';
 import {
@@ -9,11 +9,11 @@ import {
 import { usePerformanceCacheStatus } from '@/hooks/usePerformanceCache';
 import { useLedger } from '@/hooks/useLedger';
 import { aggregatePositions, unrealizedPL, type Position } from '@/lib/calc/position';
-import { QQQM_GOAL_UI_PATHS, simulateQqqmGoal } from '@/lib/calc/goalProbability';
+import { bucketGoalNav, QQQM_GOAL_UI_PATHS, simulateQqqmGoal } from '@/lib/calc/goalProbability';
 import { observedContributionPace, type ContributionPace } from '@/lib/calc/contributionPace';
 import { todayLocalIso } from '@/lib/format';
 import type { HistoryPoint } from '@/lib/calc/history';
-import type { LedgerSeries, LedgerSummary } from '@/lib/calc/portfolioLedger';
+import type { Ledger, LedgerSeries, LedgerSummary } from '@/lib/calc/portfolioLedger';
 import type { LedgerCheck } from '@/lib/calc/ledgerChecks';
 import type { Quote } from '@/lib/quote';
 import { toUsdQuotes, usdRatesByTicker } from '@/lib/usdQuotes';
@@ -176,14 +176,30 @@ export function useDashboardModel(): DashboardModel {
     [ledgerModel.ledger],
   );
   const observedMonthly = contributionPace ? Math.round(contributionPace.monthlyUsd) : null;
-  // Rounded so live quote ticks do not rerun thousands of paths.
-  const navForGoal = Math.round(aggregates.nav / 10) * 10;
-  const goal = useMemo(() => {
-    if (ledgerModel.loading || observedMonthly === null || target <= 0 || navForGoal < 0) return null;
+  const navForGoal = bucketGoalNav(aggregates.nav);
+  const [goalInputs, setGoalInputs] = useState<{
+    ledger: Ledger;
+    target: number;
+    monthlyDca: number;
+    observedMonthly: number | null;
+    navUsd: number;
+  } | null>(null);
+  const goalInputsChanged = !goalInputs || goalInputs.ledger !== ledgerModel.ledger
+    || goalInputs.target !== target || goalInputs.monthlyDca !== monthlyDca
+    || goalInputs.observedMonthly !== observedMonthly;
+  useEffect(() => {
+    // Sample the NAV when the projection inputs settle. Market quotes keep
+    // updating ledger values without invalidating an existing projection.
+    if (!ledgerModel.loading && goalInputsChanged) {
+      setGoalInputs({ ledger: ledgerModel.ledger, target, monthlyDca, observedMonthly, navUsd: navForGoal });
+    }
+  }, [ledgerModel.loading, ledgerModel.ledger, goalInputsChanged, target, monthlyDca, observedMonthly, navForGoal]);
+  const projection = useMemo(() => {
+    if (!goalInputs || goalInputs.observedMonthly === null || goalInputs.target <= 0 || goalInputs.navUsd < 0) return null;
     const simulation = simulateQqqmGoal({
-      initialValueUsd: navForGoal,
-      monthlyContributionUsd: observedMonthly,
-      targetUsd: target,
+      initialValueUsd: goalInputs.navUsd,
+      monthlyContributionUsd: goalInputs.observedMonthly,
+      targetUsd: goalInputs.target,
       stress: 'baseline',
       pathCount: QQQM_GOAL_UI_PATHS,
     });
@@ -192,7 +208,8 @@ export function useDashboardModel(): DashboardModel {
       p50Years: simulation.quantiles.p50,
       within20Years: simulation.successByYear.find((point) => point.years === 20)?.probability ?? null,
     };
-  }, [ledgerModel.loading, observedMonthly, target, navForGoal]);
+  }, [goalInputs]);
+  const goal = ledgerModel.loading || goalInputsChanged ? null : projection;
 
   const last = history[history.length - 1];
   const isEmpty = positions.length === 0 && cashflows.length === 0 && txns.length === 0;

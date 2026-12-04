@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { normalizeSymbol } from '@/lib/symbols';
 import { LOCAL_MODE } from '@/lib/localMode';
 import { SHARE_TOKEN } from '@/lib/shareSession';
-import { localCacheStatus } from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 import { refreshLedgerShareCache } from '@/lib/etfHoldings';
 import type {
   HistoryCacheRefresh,
@@ -30,7 +30,7 @@ export function usePerformanceCacheStatus(benchmark?: string) {
   return useQuery<PerformanceCacheStatus | null>({
     queryKey,
     queryFn: async () => {
-      if (LOCAL_MODE) return localCacheStatus;
+      if (LOCAL_MODE) return getLocalData().localCacheStatus;
       // Cache status is an owner-only maintenance view.
       if (SHARE_TOKEN) return null;
       const previous = qc.getQueryData<PerformanceCacheStatus | null>(queryKey);
@@ -100,7 +100,7 @@ export function useRefreshPerformanceCache(benchmark?: string) {
   const statusKey = ['performance_cache_status', normalizedBenchmark ?? 'default'];
   return useMutation({
     mutationFn: async () => {
-      if (LOCAL_MODE) return localCacheStatus as unknown as HistoryCacheRefresh;
+      if (LOCAL_MODE) return getLocalData().localCacheStatus as unknown as HistoryCacheRefresh;
       const startedAt = performance.now();
       // The ledger cache is what the share page reads once the owner is on
       // the ledger method; refreshing it alongside keeps both current.

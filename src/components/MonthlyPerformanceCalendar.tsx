@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, RefreshCw } from '@/components/icons';
 import { Card } from '@/components/ui/card';
 import { usePerformanceDailyPnl } from '@/hooks/usePerformanceDailyPnl';
 import { LOCAL_MODE } from '@/lib/localMode';
-import { LOCAL_BENCHMARK, localPriceMap } from '@/lib/localData';
+import { getLocalData } from '@/lib/localData';
 import { normalizeSymbol } from '@/lib/symbols';
 import type { HistoryPoint } from '@/lib/calc/history';
 import {
@@ -34,6 +34,7 @@ export function MonthlyPerformanceCalendar({
   const normalizedBenchmark = normalizeSymbol(benchmark) || 'SPY';
   const calendarHistory = useMemo(() => {
     if (!LOCAL_MODE) return history;
+    const { LOCAL_BENCHMARK, localPriceMap } = getLocalData();
     const benchmarkDates = localPriceMap.get(normalizedBenchmark)?.keys()
       ?? localPriceMap.get(LOCAL_BENCHMARK)?.keys();
     if (!benchmarkDates) return history;

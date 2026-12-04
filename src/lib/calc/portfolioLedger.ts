@@ -375,7 +375,15 @@ function tradeFallbackLookup(trades: readonly LedgerTrade[]) {
   };
 }
 
-export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
+type LiveValuation = Pick<LedgerSeriesInput, 'latestPrices' | 'latestBenchmark'>;
+type HistoricalValuation = Omit<LedgerSeriesInput, keyof LiveValuation>;
+
+export function buildLedgerSeries({ latestPrices, latestBenchmark, ...input }: LedgerSeriesInput): LedgerSeries {
+  return prepareLedgerSeries(input)({ latestPrices, latestBenchmark });
+}
+
+/** Prepare the historical prefix and terminal-day cash and positions once for this calendar. */
+export function prepareLedgerSeries(input: HistoricalValuation): (live?: LiveValuation) => LedgerSeries {
   const { ledger } = input;
   const eventDates = [...ledger.trades.map((t) => t.date), ...ledger.cash.filter((e) => e.role !== 'excluded').map((e) => e.date)];
   const empty: LedgerSeries = {
@@ -386,7 +394,7 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
     minCashDate: null,
     tickerCurrency: new Map(),
   };
-  if (eventDates.length === 0) return empty;
+  if (eventDates.length === 0) return () => empty;
 
   const startDate = eventDates.reduce((min, date) => (date < min ? date : min));
   const lastEvent = eventDates.reduce((max, date) => (date > max ? date : max));
@@ -441,26 +449,32 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
   }
   const benchmarkLookup = asOfLookup(input.benchmark);
 
-  const warnings: LedgerWarning[] = [];
-  const warned = new Set<string>();
-  const warnOnce = (key: string, warning: LedgerWarning) => {
-    if (warned.has(key)) return;
-    warned.add(key);
-    warnings.push(warning);
+  const collectWarnings = (prefix?: { complete: boolean; warned: ReadonlySet<string> }) => {
+    const warnings: LedgerWarning[] = [];
+    const warned = new Set<string>();
+    return {
+      warnings,
+      warned,
+      complete: prefix?.complete ?? true,
+      warnOnce(key: string, warning: LedgerWarning) {
+        if (prefix?.warned.has(key) || warned.has(key)) return;
+        warned.add(key);
+        warnings.push(warning);
+      },
+    };
   };
-  let complete = true;
+  const historical = collectWarnings();
+  type WarningState = typeof historical;
 
-  const priceFor = (ticker: string, date: string, terminal: boolean): number | null => {
-    if (terminal) {
-      const latest = input.latestPrices?.get(ticker);
-      if (latest !== undefined && Number.isFinite(latest) && latest > 0) return latest;
-    }
+  const priceFor = (ticker: string, date: string, state: WarningState, latestPrices?: LiveValuation['latestPrices']): number | null => {
+    const latest = latestPrices?.get(ticker);
+    if (latest !== undefined && Number.isFinite(latest) && latest > 0) return latest;
     const close = closeLookup.get(ticker)?.(date) ?? null;
     if (close !== null) return close;
     const lastPrice = fallbackLookup.get(ticker)?.(date).nativePrice ?? null;
     if (lastPrice !== null) {
-      complete = false;
-      warnOnce(`price:${ticker}`, {
+      state.complete = false;
+      state.warnOnce(`price:${ticker}`, {
         code: 'missing_price',
         ticker,
         date,
@@ -471,18 +485,18 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
     return null;
   };
 
-  const fxFor = (ticker: string, date: string): number => {
+  const fxFor = (ticker: string, date: string, state: WarningState): number => {
     const currency = tickerCurrency.get(ticker) ?? 'USD';
     if (currency === 'USD') return 1;
     const market = fxLookup.get(currency)?.(date) ?? null;
     if (market !== null) return market;
     const rate = fallbackLookup.get(ticker)?.(date).fxRateToUsd ?? null;
-    warnOnce(`fx:${ticker}`, {
+    state.warnOnce(`fx:${ticker}`, {
       code: 'fx_trade_rate',
       ticker,
       message: `${ticker} 以 ${currency} 计价，缺少每日汇率，按成交时汇率近似折算 USD。`,
     });
-    if (rate === null) complete = false;
+    if (rate === null) state.complete = false;
     return rate ?? 0;
   };
 
@@ -496,8 +510,8 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
   let minCashDate: string | null = null;
   const benchmarkBase = benchmarkLookup(calendar[0]) ?? firstValue(input.benchmark);
 
-  calendar.forEach((date, index) => {
-    const terminal = index === calendar.length - 1;
+  for (let index = 0; index < calendar.length; index++) {
+    const date = calendar[index];
     const dayEvents = cashByDay.get(date) ?? [];
     const dayTrades = tradesByDay.get(date) ?? [];
     let inflow = 0;
@@ -519,71 +533,96 @@ export function buildLedgerSeries(input: LedgerSeriesInput): LedgerSeries {
       minCashDate = date;
     }
 
-    let marketValue = 0;
-    for (const [ticker, quantity] of shares) {
-      if (Math.abs(quantity) < 1e-9) continue;
-      const price = priceFor(ticker, date, terminal);
-      if (price === null) {
-        complete = false;
-        warnOnce(`price:${ticker}`, {
-          code: 'missing_price',
-          ticker,
-          date,
-          message: `${ticker} 在 ${date} 没有任何可用价格，市值按 0 计。`,
-        });
-        continue;
+    const valueDay = (state: WarningState, live?: LiveValuation) => {
+      let marketValue = 0;
+      for (const [ticker, quantity] of shares) {
+        if (Math.abs(quantity) < 1e-9) continue;
+        const price = priceFor(ticker, date, state, live?.latestPrices);
+        if (price === null) {
+          state.complete = false;
+          state.warnOnce(`price:${ticker}`, {
+            code: 'missing_price',
+            ticker,
+            date,
+            message: `${ticker} 在 ${date} 没有任何可用价格，市值按 0 计。`,
+          });
+          continue;
+        }
+        marketValue += quantity * price * fxFor(ticker, date, state);
       }
-      marketValue += quantity * price * fxFor(ticker, date);
-    }
 
-    const valueBeforeOutflow = cash + marketValue;
-    cash -= outflow;
-    const nav = cash + marketValue;
-    const denominator = previousNav + inflow;
-    let dailyReturn: number | null = null;
-    if (denominator > 1e-9) {
-      dailyReturn = valueBeforeOutflow / denominator - 1;
-      if (Number.isFinite(dailyReturn) && dailyReturn > -1) factor *= 1 + dailyReturn;
-      else dailyReturn = null;
-    } else if (Math.abs(valueBeforeOutflow) > 0.005 || dayTrades.length > 0) {
-      warnOnce(`unfunded:${date}`, {
-        code: 'unfunded_period',
+      const valueBeforeOutflow = cash + marketValue;
+      const closingCash = cash - outflow;
+      const nav = closingCash + marketValue;
+      const denominator = previousNav + inflow;
+      let nextFactor = factor;
+      let dailyReturn: number | null = null;
+      if (denominator > 1e-9) {
+        dailyReturn = valueBeforeOutflow / denominator - 1;
+        if (Number.isFinite(dailyReturn) && dailyReturn > -1) nextFactor *= 1 + dailyReturn;
+        else dailyReturn = null;
+      } else if (Math.abs(valueBeforeOutflow) > 0.005 || dayTrades.length > 0) {
+        state.warnOnce(`unfunded:${date}`, {
+          code: 'unfunded_period',
+          date,
+          message: `${date} 之前没有入金或期初资产，当天无法计算 TWR。`,
+        });
+      }
+      const nextInvested = netInvested + (inflow - outflow);
+      const dailyPnl = valueBeforeOutflow - denominator;
+
+      const benchmarkPrice = live?.latestBenchmark || benchmarkLookup(date);
+      const point: LedgerPoint = {
         date,
-        message: `${date} 之前没有入金或期初资产，当天无法计算 TWR。`,
-      });
+        navUsd: nav,
+        cashUsd: closingCash,
+        marketValueUsd: marketValue,
+        externalInflowUsd: inflow,
+        externalOutflowUsd: outflow,
+        netInvestedUsd: nextInvested,
+        dailyPnlUsd: dailyPnl,
+        pnlUsd: nav - nextInvested,
+        dailyReturn,
+        cumulativeTwr: nextFactor - 1,
+        benchmarkCumulative: benchmarkBase && benchmarkPrice ? benchmarkPrice / benchmarkBase - 1 : null,
+        trades: dayTrades,
+      };
+      return { point, nextFactor };
+    };
+
+    if (index === calendar.length - 1) {
+      // Freeze the trade lookups at this date. Every subsequent valuation can
+      // change which fallbacks are used without revisiting or advancing history.
+      for (const lookup of fallbackLookup.values()) lookup(date);
+      let negativeCash: LedgerWarning | undefined;
+      if (minCash < -0.01) {
+        negativeCash = {
+          code: 'negative_cash',
+          date: minCashDate ?? undefined,
+          amountUsd: minCash,
+          message: `现金在 ${minCashDate} 降到 ${minCash.toFixed(2)} USD：买入早于对应入金，或缺少入金记录。`,
+        };
+      }
+
+      return (live) => {
+        const state = collectWarnings(historical);
+        const { point } = valueDay(state, live);
+        const warnings = historical.warnings.concat(state.warnings);
+        if (negativeCash) warnings.push(negativeCash);
+        return {
+          points: points.concat(point), warnings, complete: state.complete,
+          minCashUsd: minCash, minCashDate, tickerCurrency,
+        };
+      };
     }
-    netInvested += inflow - outflow;
-    const dailyPnl = valueBeforeOutflow - denominator;
-
-    const benchmarkPrice = terminal && input.latestBenchmark ? input.latestBenchmark : benchmarkLookup(date);
-    points.push({
-      date,
-      navUsd: nav,
-      cashUsd: cash,
-      marketValueUsd: marketValue,
-      externalInflowUsd: inflow,
-      externalOutflowUsd: outflow,
-      netInvestedUsd: netInvested,
-      dailyPnlUsd: dailyPnl,
-      pnlUsd: nav - netInvested,
-      dailyReturn,
-      cumulativeTwr: factor - 1,
-      benchmarkCumulative: benchmarkBase && benchmarkPrice ? benchmarkPrice / benchmarkBase - 1 : null,
-      trades: dayTrades,
-    });
-    previousNav = nav;
-  });
-
-  if (minCash < -0.01) {
-    warnings.push({
-      code: 'negative_cash',
-      date: minCashDate ?? undefined,
-      amountUsd: minCash,
-      message: `现金在 ${minCashDate} 降到 ${minCash.toFixed(2)} USD：买入早于对应入金，或缺少入金记录。`,
-    });
+    const { point, nextFactor } = valueDay(historical);
+    cash = point.cashUsd;
+    previousNav = point.navUsd;
+    netInvested = point.netInvestedUsd;
+    factor = nextFactor;
+    points.push(point);
   }
-
-  return { points, warnings, complete, minCashUsd: minCash, minCashDate, tickerCurrency };
+  return () => empty;
 }
 
 function push<T>(map: Map<string, T[]>, key: string, value: T) {
