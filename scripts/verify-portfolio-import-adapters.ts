@@ -58,6 +58,7 @@ const schwabActionFixture = [
   '01/11/2026\tBank Interest\t\tSynthetic interest\t\t\t\t$0.07',
   '01/12/2026\tMoneyLink Transfer\t\tSynthetic inbound\t\t\t\t$50.00',
   '01/13/2026\tMoneyLink Transfer\t\tSynthetic outbound\t\t\t\t-$5.00',
+  '01/13/2026\tMoneyLink Deposit\t\tSYNTHETIC ACCOUNT HOLDER\t\t\t\t$22.29',
   '01/14/2026\tNRA Tax Adj\t\tSynthetic tax\t\t\t\t-$0.13',
   '01/15/2026\tFee\t\tSynthetic fee\t\t\t\t-$0.07',
 ].join('\n');
@@ -67,6 +68,7 @@ assert.equal(schwabActions.status_counts.block, 0);
 assert.ok(schwabActions.cash_events.some((row) => row.source_action === 'Reinvest Dividend' && row.event_type === 'dividend'));
 assert.ok(schwabActions.cash_events.some((row) => row.source_action === 'Qual Div Reinvest' && row.event_type === 'dividend'));
 assert.ok(schwabActions.cash_events.some((row) => row.source_action === 'MoneyLink Transfer' && row.event_type === 'broker_withdrawal' && row.usd_amount === '-5.0000000000'));
+assert.ok(schwabActions.cash_events.some((row) => row.source_action === 'MoneyLink Deposit' && row.event_type === 'broker_deposit' && row.usd_amount === '22.2900000000'));
 assert.ok(schwabActions.cash_events.some((row) => row.source_action === 'NRA Tax Adj' && row.event_type === 'tax'));
 
 const schwabIndividualStockFixture = [

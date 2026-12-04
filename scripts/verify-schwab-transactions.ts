@@ -7,6 +7,7 @@ import {
   buildSchwabEtfCashPlan,
   classifySchwabSymbol,
   exportSchwabTransactions,
+  isSchwabDepositAction,
   parseSchwabTransactions,
   PORTFOLIO_CSV_HEADERS,
   SCHWAB_HEADERS,
@@ -39,6 +40,7 @@ assert.ok(
   parsedTab.ignored.some((row) => row.action === 'MoneyLink Transfer' && row.description.includes('OUTBOUND')),
   'negative transfer rows remain ignored',
 );
+assert.ok(isSchwabDepositAction('MoneyLink Deposit'), 'MoneyLink Deposit is a recognized Schwab deposit');
 
 const portfolioCsvFixture = [
   PORTFOLIO_CSV_HEADERS.join(','),

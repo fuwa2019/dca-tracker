@@ -69,6 +69,7 @@ const DEPOSIT_ACTIONS = new Set([
 
 const WITHDRAWAL_ACTIONS = new Set([
   'ach withdrawal',
+  'moneylink withdrawal',
   'cash withdrawal',
   'funds sent',
   'wire sent',
@@ -215,7 +216,12 @@ function parseActionKind(action: string, amount: string | null): SchwabRowKind |
   if (normalized.includes('fee') || normalized.includes('commission')) return 'fee';
 
   // MoneyLink transfers are sign-sensitive: positive in, negative out.
-  if (normalized === 'moneylink transfer' || normalized === 'cash transfer' || normalized === 'transfer') {
+  if (
+    normalized === 'moneylink transfer'
+    || normalized === 'moneylink deposit'
+    || normalized === 'cash transfer'
+    || normalized === 'transfer'
+  ) {
     return amount !== null && Number(amount) < 0 ? 'broker_withdrawal' : 'broker_deposit';
   }
   if (DEPOSIT_ACTIONS.has(normalized)) return 'broker_deposit';

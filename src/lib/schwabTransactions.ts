@@ -178,6 +178,7 @@ const SCHWAB_DEPOSIT_ACTIONS = new Set([
   'direct deposit',
   'electronic funds transfer',
   'funds received',
+  'moneylink deposit',
   'moneylink transfer',
   'wire received',
 ]);
