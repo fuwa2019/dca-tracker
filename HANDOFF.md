@@ -1,11 +1,19 @@
 # Current Handoff
 
-Updated: 2026-10-29
+Updated: 2026-12-04
 
 This file is the current task and verified state. It is deliberately short.
 The chronological session narrative from 2026-08-19 to 2026-08-24 was moved to
 `docs/archive/ai/2026-08-handoff-sessions.md`; durable knowledge lives in the
 documents that own it, listed there and under Related Files below.
+
+## 2026-12-04 — YTD import fixes, IBKR transfer pairing, SIVE.ST (SPA pushed)
+
+Owner authorized push and Pages release. Record:
+`docs/release/2026-12-04-import-ytd-transfers-stockholm.md`. Open item:
+migration `0061_stockholm_ticker_suffix.sql` (renames stored SEK trades to
+`.ST`, data only) is waiting for the owner to run it in the Supabase SQL
+editor; the SPA works before and after it.
 
 ## 2026-10-29 — iPhone portrait/landscape layout (pushed to master)
 

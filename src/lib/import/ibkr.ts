@@ -210,9 +210,23 @@ const CURRENCY_SUFFIXES: Record<string, string> = {
   GBP: 'L',
   JPY: 'T',
   KRW: 'KS',
+  SEK: 'ST',
   SGD: 'SI',
   TWD: 'TW',
 };
+
+/**
+ * Currencies whose listings were imported as bare symbols before their
+ * suffix was added (SIVE, now SIVE.ST). Their import keys keep the bare
+ * symbol, so rows already in a ledger still deduplicate on re-import.
+ */
+const BARE_KEY_CURRENCIES = new Set(['SEK']);
+
+function keyTicker(ticker: string, currency: string): string {
+  if (!BARE_KEY_CURRENCIES.has(currency.toUpperCase())) return ticker;
+  const suffix = CURRENCY_SUFFIXES[currency.toUpperCase()];
+  return suffix && ticker.endsWith(`.${suffix}`) ? ticker.slice(0, -(suffix.length + 1)) : ticker;
+}
 
 function findColumns(header: string[]): Partial<Record<IbkrColumn, number>> {
   const normalized = header.map(normalizeHeader);
@@ -531,7 +545,7 @@ function parseIbkrRow(sourceIndex: number, fields: IbkrFields, context: IbkrRowC
       import_key: tradeIdentity(
         date,
         actionText,
-        ticker,
+        keyTicker(ticker, currency),
         shares,
         canonicalPrice,
         feesUsd,
@@ -662,7 +676,7 @@ function chooseTable(text: string): { table: ReturnType<typeof parseDelimited>; 
   })[0];
 }
 
-function parseInput(input: ImportInput): IbkrParsedImport {
+function parseInput(input: ImportInput, existingKeys?: ReadonlySet<string>): IbkrParsedImport {
   const selected = chooseTable(input.text);
   const { table, headerIndex, columns } = selected;
   const headerIndices = table.rows
@@ -770,7 +784,7 @@ function parseInput(input: ImportInput): IbkrParsedImport {
     }
   }
 
-  const merged = mergeDailyFxConversion(dropInternalTransfers(items, rows, accountBySource), rows);
+  const merged = mergeDailyFxConversion(dropInternalTransfers(items, rows, accountBySource, existingKeys), rows);
   addDuplicateOrdinals(merged);
   const itemBySource = new Map(merged.map((item) => [item.source_index, item]));
   for (const row of rows) {
@@ -807,29 +821,76 @@ export { STATEMENT_AS_OF_CONTEXT_KEY, STATEMENT_CASH_CONTEXT_KEY } from './commo
  * other. Within the combined ledger that is not an external cash flow, so
  * the pair is dropped: written as a deposit and a withdrawal it would
  * inflate net contributions on both sides of the TWR flow series.
+ *
+ * Only legs IBKR describes as an internal cash transfer pair. An external
+ * deposit (电子资金转账, wire, ACH) in one account and an external withdrawal
+ * of the same amount in the other on the same day are two real flows.
+ *
+ * A ledger built from single-account exports already holds one or both legs
+ * as an ordinary deposit or withdrawal, under the same import key (the key
+ * carries no account). Dropping the pair would then leave that leg
+ * unbalanced, so the pair is kept: a leg already in the ledger deduplicates,
+ * the other is written, and the two still net to zero.
  */
+const INTERNAL_TRANSFER_PATTERN = /现金转账|内部转账|账户间|cash\s+transfer|internal\s+transfer|transfer\s+(?:to|from)\s+(?:account\s+)?u[\d*]/i;
+const EXTERNAL_FUNDS_PATTERN = /电子资金|电汇|electronic\s+fund|wire|\bach\b|deposit\s+via|withdrawal\s+via/i;
+
+function isInternalTransferLeg(event: LedgerCashEvent): boolean {
+  const text = `${event.source_description} ${event.source_action}`;
+  return INTERNAL_TRANSFER_PATTERN.test(text) && !EXTERNAL_FUNDS_PATTERN.test(text);
+}
+
+/** The key each item would get from `addDuplicateOrdinals` over `items`. */
+function ordinalKeys(items: ReadonlyArray<LedgerTrade | LedgerCashEvent>): Map<LedgerTrade | LedgerCashEvent, string> {
+  const counts = new Map<string, number>();
+  const keys = new Map<LedgerTrade | LedgerCashEvent, string>();
+  for (const item of items) {
+    const ordinal = (counts.get(item.import_key) ?? 0) + 1;
+    counts.set(item.import_key, ordinal);
+    keys.set(item, `${item.import_key}|${ordinal}`);
+  }
+  return keys;
+}
+
 function dropInternalTransfers(
   items: Array<LedgerTrade | LedgerCashEvent>,
   rows: ParsedImportRow[],
   accountBySource: Map<number, string>,
+  existingKeys: ReadonlySet<string> = new Set(),
 ): Array<LedgerTrade | LedgerCashEvent> {
   const transfers = items.filter((item): item is LedgerCashEvent => 'event_type' in item
     && (item.event_type === 'broker_deposit' || item.event_type === 'broker_withdrawal')
-    && accountBySource.has(item.source_index));
+    && accountBySource.has(item.source_index)
+    && isInternalTransferLeg(item));
   const paired = new Set<LedgerCashEvent>();
+  const matched = new Set<LedgerCashEvent>();
+  const keyOf = existingKeys.size > 0 ? ordinalKeys(items) : new Map<LedgerTrade | LedgerCashEvent, string>();
   const rowBySource = new Map(rows.map((row) => [row.source_index, row]));
   for (const outgoing of transfers) {
-    if (outgoing.event_type !== 'broker_withdrawal' || paired.has(outgoing)) continue;
+    if (outgoing.event_type !== 'broker_withdrawal' || matched.has(outgoing)) continue;
     const from = accountBySource.get(outgoing.source_index)!;
     const incoming = transfers.find((candidate) => candidate.event_type === 'broker_deposit'
-      && !paired.has(candidate)
+      && !matched.has(candidate)
       && candidate.effective_date === outgoing.effective_date
       && accountBySource.get(candidate.source_index) !== from
       && Number(decimalAdd(candidate.usd_amount, outgoing.usd_amount, 10)) === 0);
     if (!incoming) continue;
+    matched.add(outgoing);
+    matched.add(incoming);
+    const to = accountBySource.get(incoming.source_index)!;
+    const booked = [outgoing, incoming].filter((leg) => existingKeys.has(keyOf.get(leg) ?? ''));
+    if (booked.length > 0) {
+      // Kept: the booked leg is marked duplicate by the preview, the other
+      // imports, and the pair nets to zero in the ledger.
+      for (const [event, other] of [[outgoing, incoming], [incoming, outgoing]] as const) {
+        const row = rowBySource.get(event.source_index);
+        if (!row || booked.includes(event)) continue;
+        row.reason = `与第 ${other.source_index} 行是账户间内部互转（${from} → ${to}）。账本已按单账户导出记了第 ${other.source_index} 行，补记本行使两笔合计为 0。`;
+      }
+      continue;
+    }
     paired.add(outgoing);
     paired.add(incoming);
-    const to = accountBySource.get(incoming.source_index)!;
     for (const [event, other] of [[outgoing, incoming], [incoming, outgoing]] as const) {
       const row = rowBySource.get(event.source_index);
       if (!row) continue;
@@ -969,14 +1030,16 @@ export const ibkrImportAdapter: PortfolioImportAdapter<IbkrParsedImport> = {
     return parseInput(input).detection;
   },
 
-  parse: parseInput,
+  parse: (input) => parseInput(input),
 
   normalize(parsed): NormalizedLedger {
     return rowsForItems(parsed.rows);
   },
 
   audit(input, options) {
-    const parsed = parseInput(input);
+    // An append knows the ledger's keys, which decide whether an internal
+    // transfer pair can be dropped (see `dropInternalTransfers`).
+    const parsed = parseInput(input, (options?.mode ?? 'append') === 'append' ? options?.existing_import_keys : undefined);
     return withStatementAnchor(buildImportPreview(parsed, ibkrImportAdapter.normalize(parsed), options), options);
   },
 

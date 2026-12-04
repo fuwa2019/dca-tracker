@@ -146,8 +146,10 @@ assert.equal(ibkrBaseCurrencyPreview.status_counts.import, 6);
 assert.equal(ibkrBaseCurrencyPreview.status_counts.ignore, 0, 'FX translation P&L joins the daily FX conversion P&L');
 assert.equal(ibkrBaseCurrencyPreview.status_counts.block, 1);
 const baseTickers = new Set(ibkrBaseCurrencyPreview.trades.map((row) => row.ticker));
-assert.deepEqual(baseTickers, new Set(['SMH', 'QQQM', 'SIVE']));
-const baseSiveTrade = ibkrBaseCurrencyPreview.trades.find((row) => row.ticker === 'SIVE');
+assert.deepEqual(baseTickers, new Set(['SMH', 'QQQM', 'SIVE.ST']), 'a SEK listing gets the Stockholm suffix');
+const baseSiveTrade = ibkrBaseCurrencyPreview.trades.find((row) => row.ticker === 'SIVE.ST');
+// Keys keep the bare symbol, so SIVE rows imported before the suffix still deduplicate.
+assert.match(baseSiveTrade?.import_key ?? '', /^ibkr\|2026-01-04\|卖\|SIVE\|/);
 assert.equal(baseSiveTrade?.source_currency, 'SEK');
 assert.equal(baseSiveTrade?.source_price, '102.500000000000');
 assert.equal(baseSiveTrade?.price, '10.778900000000');

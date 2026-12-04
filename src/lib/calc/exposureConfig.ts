@@ -47,8 +47,8 @@ export const SHOVEL_TICKERS = [
   'LRCX', 'KLAC', 'AMAT',
   // 平台型 conviction
   'AAPL', 'MSFT', 'ORCL',
-  // 进攻仓单票
-  'SIVE',
+  // 进攻仓单票（IBKR 导入按斯德哥尔摩上市记为 SIVE.ST；保留 SIVE 兼容未迁移的旧记录）
+  'SIVE.ST', 'SIVE',
 ];
 
 export const MONITOR_LINES: MonitorLineConfig[] = [

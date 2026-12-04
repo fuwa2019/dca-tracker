@@ -173,7 +173,7 @@ assert.equal(qqqmBuy.fees_usd, '0.3500000000');
 assert.equal(qqqmBuy.price, '280.000000000000');
 // SEK-priced Swedish stock: price converted with the row's 汇率; 佣金 and 净额
 // are already base currency.
-const siveBuy = trades.find((row) => row.ticker === 'SIVE' && row.side === 'buy') as LedgerTrade;
+const siveBuy = trades.find((row) => row.ticker === 'SIVE.ST' && row.side === 'buy') as LedgerTrade;
 assert.equal(siveBuy.source_currency, 'SEK');
 assert.equal(siveBuy.source_price, '80.000000000000');
 assert.equal(siveBuy.price, '8.400000000000');
@@ -181,10 +181,10 @@ assert.equal(siveBuy.fees_usd, '1.7000000000');
 assert.equal(siveBuy.usd_amount, '-85.7000000000');
 assert.equal(siveBuy.fx_rate_to_usd, '0.105000000000');
 assert.equal(siveBuy.source_amount, '-816.1904761905', 'source amount is 净额 back in SEK');
-const siveSell = trades.find((row) => row.ticker === 'SIVE' && row.effective_date === '2026-09-10') as LedgerTrade;
+const siveSell = trades.find((row) => row.ticker === 'SIVE.ST' && row.effective_date === '2026-09-10') as LedgerTrade;
 assert.equal(siveSell.usd_amount, '12.2536000000');
 assert.equal(siveSell.shares, '6.0000000000');
-assert.equal(ytdPreview.reconciliation.ending_shares.SIVE ?? '0.0000000000', '0.0000000000');
+assert.equal(ytdPreview.reconciliation.ending_shares['SIVE.ST'] ?? '0.0000000000', '0.0000000000');
 // Scientific-notation commission.
 const boxx = trades.filter((row) => row.ticker === 'BOXX');
 assert.equal(boxx.length, 2);
@@ -342,5 +342,69 @@ assert.equal(audit(ytd.text, freshLedger).status_counts.import, 0);
 const gap = audit(statement('一月 1, 2026 - 十二月 3, 2026', '250.0', ytdRows).text, []);
 assert.equal(gap.can_commit, false);
 assert.ok(gap.errors.some((message) => message.includes('期初现金')));
+
+// --- Internal transfer pairing -------------------------------------------
+const TH_HEADER = 'Transaction History,Header,日期,账户,说明,交易类型,代码,数量,价格,Price Currency,总额,佣金,净额,子类型,汇率,交易费用,乘数';
+const cashLine = (date: string, account: string, description: string, action: string, amount: string) => (
+  `Transaction History,Data,${date},${account},${description},${action},-,-,-,-,${amount},-,${amount},-,1.0,-,1.0`
+);
+
+// An external deposit in one sub-account and an external withdrawal of the
+// same amount in the other on the same day are two real flows, not a pair.
+const externalSameDay = ibkrImportAdapter.audit({
+  text: [
+    TH_HEADER,
+    cashLine('2026-11-10', A1, '电子资金转账', '存款', '300.0'),
+    cashLine('2026-11-10', A2, '电子资金转账', '取款', '-300.0'),
+  ].join('\n'),
+  fileName: 'external-same-day.csv',
+});
+assert.equal(externalSameDay.status_counts.import, 2, 'external flows on both sides stay');
+assert.equal(externalSameDay.status_counts.ignore, 0);
+assert.equal(externalSameDay.reconciliation.investor_inflows_usd, '300.0000000000');
+assert.equal(externalSameDay.reconciliation.investor_outflows_usd, '300.0000000000');
+
+// A ledger built from a single-account export already holds one leg of an
+// internal transfer as an ordinary deposit. The multi-account file must not
+// drop the pair then: the booked leg deduplicates, the other is written.
+const pairLines = [
+  TH_HEADER,
+  cashLine('2026-11-12', A1, '现金转账', '取款', '-75.0'),
+  cashLine('2026-11-12', A2, '现金转账', '存款', '75.0'),
+];
+const singleAccount = ibkrImportAdapter.audit({ text: [TH_HEADER, pairLines[2]].join('\n'), fileName: 'single-a2.csv' });
+assert.equal(singleAccount.cash_events.length, 1, 'a lone 现金转账 存款 is an ordinary deposit');
+const bookedKey = singleAccount.cash_events[0].import_key;
+
+const pairText = pairLines.join('\n');
+const pairFresh = ibkrImportAdapter.audit({ text: pairText, fileName: 'pair.csv' }, { mode: 'append', existing_import_keys: new Set() });
+assert.equal(pairFresh.status_counts.ignore, 2, 'with no booked leg the pair is dropped');
+
+const pairOverSingle = ibkrImportAdapter.audit(
+  { text: pairText, fileName: 'pair.csv' },
+  { mode: 'append', existing_import_keys: new Set([bookedKey]) },
+);
+assert.equal(pairOverSingle.status_counts.duplicate, 1, 'the booked deposit deduplicates');
+assert.equal(pairOverSingle.status_counts.import, 1, 'the withdrawal is written');
+assert.equal(pairOverSingle.status_counts.ignore, 0);
+const written = newLedgerItemsForAppend(pairOverSingle).cash_events;
+assert.deepEqual(written.map((event) => [event.event_type, event.usd_amount]), [['broker_withdrawal', '-75.0000000000']]);
+assert.match(pairOverSingle.rows.find((row) => row.status === 'import')?.reason ?? '', /补记本行使两笔合计为 0/);
+
+// Both legs booked (two single-account exports): nothing new.
+const otherSingle = ibkrImportAdapter.audit({ text: [TH_HEADER, pairLines[1]].join('\n'), fileName: 'single-a1.csv' });
+const pairOverBoth = ibkrImportAdapter.audit(
+  { text: pairText, fileName: 'pair.csv' },
+  { mode: 'append', existing_import_keys: new Set([bookedKey, otherSingle.cash_events[0].import_key]) },
+);
+assert.equal(pairOverBoth.status_counts.duplicate, 2);
+assert.equal(pairOverBoth.status_counts.import, 0);
+
+// Replace mode rebuilds the account from the file, so the pair is dropped.
+const pairReplace = ibkrImportAdapter.audit(
+  { text: pairText, fileName: 'pair.csv' },
+  { mode: 'replace', existing_import_keys: new Set([bookedKey]) },
+);
+assert.equal(pairReplace.status_counts.ignore, 2);
 
 console.log('ibkr ytd import checks passed');
